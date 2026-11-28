@@ -5,8 +5,10 @@ import {
 	jsonCreated,
 	jsonOk,
 } from '@/lib/openapi-helpers';
-import { forbidden, notFound, unauthorized } from '@/lib/openapi-responses';
+import { conflict, forbidden, notFound, unauthorized, validationError } from '@/lib/openapi-responses';
 import { CursorQuerySchema } from '@/lib/pagination';
+import { requireAuth } from '@/middleware/require-auth';
+import { requireRole } from '@/middleware/require-role';
 import type { AppEnv } from '@/types/app';
 import {
 	AddressesOffsetQuerySchema,
@@ -33,6 +35,9 @@ export const listAddressesRoute = createRoute({
 	summary: 'List addresses (offset pagination)',
 	request: { query: AddressesOffsetQuerySchema },
 	responses: {
+		422: validationError,
+		401: unauthorized,
+		403: forbidden,
 		200: jsonOk(AddressesOffsetResponseSchema),
 	},
 });
@@ -44,6 +49,9 @@ export const listAddressesCursorRoute = createRoute({
 	summary: 'List addresses (cursor pagination)',
 	request: { query: CursorQuerySchema },
 	responses: {
+		422: validationError,
+		401: unauthorized,
+		403: forbidden,
 		200: jsonOk(AddressesCursorResponseSchema),
 	},
 });
@@ -55,6 +63,9 @@ export const getAddressRoute = createRoute({
 	summary: 'Get address by ID',
 	request: { params: AddressesParamsSchema },
 	responses: {
+		422: validationError,
+		401: unauthorized,
+		403: forbidden,
 		200: jsonOk(AddressSelectSchema),
 		404: notFound,
 	},
@@ -69,6 +80,9 @@ export const createAddressRoute = createRoute({
 		body: jsonBody(AddressInsertSchema),
 	},
 	responses: {
+		404: notFound,
+		409: conflict,
+		422: validationError,
 		201: jsonCreated(AddressSelectSchema),
 		401: unauthorized,
 		403: forbidden,
@@ -85,6 +99,8 @@ export const updateAddressRoute = createRoute({
 		body: jsonBody(AddressUpdateSchema),
 	},
 	responses: {
+		409: conflict,
+		422: validationError,
 		200: jsonOk(AddressSelectSchema),
 		401: unauthorized,
 		403: forbidden,
@@ -99,6 +115,8 @@ export const deleteAddressRoute = createRoute({
 	summary: 'Delete a address',
 	request: { params: AddressesParamsSchema },
 	responses: {
+		409: conflict,
+		422: validationError,
 		204: deletedNoContent,
 		401: unauthorized,
 		403: forbidden,
@@ -106,8 +124,13 @@ export const deleteAddressRoute = createRoute({
 	},
 });
 
-export const addressesRoute = new OpenAPIHono<AppEnv>();
+export const addressesRoute = new OpenAPIHono<AppEnv>({
+	defaultHook: (result) => {
+		if (!result.success) throw result.error;
+	},
+});
 
+addressesRoute.use('/*', requireAuth, requireRole('personnel'));
 addressesRoute.openapi(listAddressesRoute, listAddresses);
 addressesRoute.openapi(listAddressesCursorRoute, listAddressesCursor);
 addressesRoute.openapi(getAddressRoute, getAddress);

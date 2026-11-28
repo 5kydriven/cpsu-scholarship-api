@@ -1,5 +1,6 @@
 import { createCursorPage, createOffsetPage } from '@/lib/pagination';
 import { createAddressesRepo } from '@/repositories/addresses.repo';
+import { createApplicationsRepo } from '@/repositories/applications';
 import { createAddressesService } from '@/services/addresses.service';
 import { AppEnv } from '@/types/app';
 import { RouteHandler } from '@hono/zod-openapi';
@@ -14,7 +15,10 @@ import {
 } from './addresses.route';
 
 const getAddressesService = (c: Context<AppEnv>) =>
-	createAddressesService(createAddressesRepo(c.get('db')));
+	createAddressesService(
+		createAddressesRepo(c.get('db')),
+		createApplicationsRepo(c.get('db')),
+	);
 
 export const listAddresses: RouteHandler<
 	typeof listAddressesRoute,

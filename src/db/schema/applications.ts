@@ -1,6 +1,7 @@
 import { relations, sql } from 'drizzle-orm';
 import {
 	index,
+	jsonb,
 	pgEnum,
 	pgTable,
 	text,
@@ -15,6 +16,8 @@ import { payouts } from './payouts';
 import { programOfferings } from './program_offerings';
 import { student } from './student';
 import { user } from './auth';
+import { applicationFormVersions } from './application_forms';
+import type { FormAnswers } from '@/lib/application-forms';
 
 export const applicationStatusEnum = pgEnum('application_status', [
 	'pending',
@@ -34,6 +37,8 @@ export const applications = pgTable(
 			.notNull()
 			.references(() => programOfferings.id),
 		courseId: uuid('course_id').references(() => courses.id),
+		formVersionId: uuid('form_version_id').references(() => applicationFormVersions.id),
+		answers: jsonb('answers').$type<FormAnswers>().notNull().default({}),
 		firstName: text('first_name').notNull(),
 		lastName: text('last_name').notNull(),
 		middleName: text('middle_name'),
@@ -41,15 +46,15 @@ export const applications = pgTable(
 		gender: text('gender').notNull(),
 		birthdate: text('birthdate').notNull(),
 		yearLevel: text('year_level').notNull(),
-		gwa: text('gwa').notNull(),
-		citizenship: text('citizenship').notNull(),
-		birthplace: text('birthplace').notNull(),
+		gwa: text('gwa'),
+		citizenship: text('citizenship'),
+		birthplace: text('birthplace'),
 		email: text('email').notNull(),
-		numberOfSiblings: text('number_of_siblings').notNull(),
+		numberOfSiblings: text('number_of_siblings'),
 		contactNumber: text('contact_number').notNull(),
-		schoolSector: text('school_sector').notNull(),
-		schoolName: text('school_name').notNull(),
-		schoolAddress: text('school_address').notNull(),
+		schoolSector: text('school_sector'),
+		schoolName: text('school_name'),
+		schoolAddress: text('school_address'),
 		otherFinancialAssistance: text('other_financial_assistance'),
 		pwdUrl: text('pwd_url'),
 		ipUrl: text('ip_url'),

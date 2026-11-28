@@ -43,14 +43,15 @@ export const AddressInsertSchema = createInsertSchema(
 	addressSchemaExamples,
 ).omit({
 	...generatedFields,
-});
+}).extend({ barangay: z.string() });
 
 export const AddressUpdateSchema = createUpdateSchema(
 	addresses,
 	addressSchemaExamples,
 ).omit({
 	...generatedFields,
-});
+	applicationId: true,
+}).strict();
 
 export const AddressesOffsetResponseSchema =
 	createOffsetResponseSchema(AddressSelectSchema);

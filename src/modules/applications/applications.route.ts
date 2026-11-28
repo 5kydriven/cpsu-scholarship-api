@@ -81,13 +81,16 @@ export const createApplicationRoute = createRoute({
 	method: 'post',
 	path: '/',
 	tags: ['Applications'],
-	summary: 'Create an application with required parent records',
+	summary: 'Submit an application using its offering form (students submit their own; personnel may submit on behalf)',
 	request: {
 		body: jsonBody(applicationInsertSchema),
 	},
 	responses: {
 		201: jsonCreated(applicationWithRelationsSchema),
+		400: { description: 'Malformed JSON request body' },
 		401: unauthorized,
+		403: forbidden,
+		404: notFound,
 		409: conflict,
 		422: validationError,
 	},
@@ -161,7 +164,11 @@ export const acceptApplicationsRoute = createRoute({
 	},
 });
 
-export const applicationsRoute = new OpenAPIHono<AppEnv>();
+export const applicationsRoute = new OpenAPIHono<AppEnv>({
+	defaultHook: (result) => {
+		if (!result.success) throw result.error;
+	},
+});
 
 applicationsRoute.use('/*', requireAuth);
 applicationsRoute.openapi(createApplicationRoute, createApplication);

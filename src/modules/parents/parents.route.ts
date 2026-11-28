@@ -5,9 +5,10 @@ import {
 	jsonCreated,
 	jsonOk,
 } from '@/lib/openapi-helpers';
-import { unauthorized, forbidden, notFound } from '@/lib/openapi-responses';
+import { conflict, forbidden, notFound, unauthorized, validationError } from '@/lib/openapi-responses';
 import { CursorQuerySchema } from '@/lib/pagination';
 import { requireAuth } from '@/middleware/require-auth';
+import { requireRole } from '@/middleware/require-role';
 import type { AppEnv } from '@/types/app';
 import {
 	parentInsertSchema,
@@ -34,6 +35,9 @@ export const listParentsRoute = createRoute({
 	summary: 'List parents (offset pagination)',
 	request: { query: ParentsOffsetQuerySchema },
 	responses: {
+		422: validationError,
+		401: unauthorized,
+		403: forbidden,
 		200: jsonOk(ParentsOffsetResponseSchema),
 	},
 });
@@ -45,17 +49,24 @@ export const listParentsCursorRoute = createRoute({
 	summary: 'List parents (cursor pagination)',
 	request: { query: CursorQuerySchema },
 	responses: {
+		422: validationError,
+		401: unauthorized,
+		403: forbidden,
 		200: jsonOk(ParentsCursorResponseSchema),
 	},
 });
 
 export const getParentRoute = createRoute({
 	method: 'get',
-	path: '/:id',
+	path: '/{id}',
 	tags: ['Parents'],
 	summary: 'Get parent by id',
 	request: { params: ParentParamsSchema },
 	responses: {
+		404: notFound,
+		422: validationError,
+		401: unauthorized,
+		403: forbidden,
 		200: jsonOk(parentSelectSchema),
 	},
 });
@@ -69,6 +80,9 @@ export const createParentRoute = createRoute({
 		body: jsonBody(parentInsertSchema),
 	},
 	responses: {
+		404: notFound,
+		409: conflict,
+		422: validationError,
 		201: jsonCreated(parentSelectSchema),
 		401: unauthorized,
 		403: forbidden,
@@ -85,6 +99,8 @@ export const updateParentRoute = createRoute({
 		body: jsonBody(parentUpdateSchema),
 	},
 	responses: {
+		409: conflict,
+		422: validationError,
 		200: jsonOk(parentSelectSchema),
 		401: unauthorized,
 		403: forbidden,
@@ -99,6 +115,8 @@ export const deleteParentRoute = createRoute({
 	summary: 'Delete a parent',
 	request: { params: ParentParamsSchema },
 	responses: {
+		409: conflict,
+		422: validationError,
 		204: deletedNoContent,
 		401: unauthorized,
 		403: forbidden,
@@ -106,9 +124,13 @@ export const deleteParentRoute = createRoute({
 	},
 });
 
-export const parentsRoute = new OpenAPIHono<AppEnv>();
+export const parentsRoute = new OpenAPIHono<AppEnv>({
+	defaultHook: (result) => {
+		if (!result.success) throw result.error;
+	},
+});
 
-parentsRoute.use('/*', requireAuth);
+parentsRoute.use('/*', requireAuth, requireRole('personnel'));
 parentsRoute.openapi(createParentRoute, createParent);
 parentsRoute.openapi(listParentsRoute, listParents);
 parentsRoute.openapi(listParentsCursorRoute, listParentsCursor);

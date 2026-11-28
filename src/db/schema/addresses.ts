@@ -23,7 +23,7 @@ export const addresses = pgTable(
 		type: addressTypeEnum('type').notNull(),
 		province: text('province').notNull(),
 		cityMunicipality: text('city_municipality').notNull(),
-		barangay: text('barangay').notNull(),
+		barangay: text('barangay'),
 		street: text('street'),
 		zipCode: text('zip_code').notNull(),
 		createdAt: timestamp('created_at', { withTimezone: true, mode: 'string' })

@@ -30,14 +30,14 @@ export const parents = pgTable(
 			.references(() => applications.id, {
 				onDelete: 'cascade',
 			}),
-		vitalStatus: vitalStatusEnum('vital_status').notNull(),
+		vitalStatus: vitalStatusEnum('vital_status'),
 		type: parentTypeEnum('type').notNull(),
 		firstName: text('first_name').notNull(),
 		lastName: text('last_name').notNull(),
 		middleName: text('middle_name'),
 		extName: text('ext_name'),
-		occupation: text('occupation').notNull(),
-		monthlyIncome: text('monthly_income').notNull(),
+		occupation: text('occupation'),
+		monthlyIncome: text('monthly_income'),
 		createdAt: timestamp('created_at', { withTimezone: true, mode: 'string' })
 			.defaultNow()
 			.notNull(),

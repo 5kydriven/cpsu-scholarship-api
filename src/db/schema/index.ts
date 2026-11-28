@@ -1,5 +1,6 @@
 export * from './addresses';
 export * from './applications';
+export * from './application_forms';
 export * from './auth';
 export * from './course';
 export * from './eligibility_suggestions';
