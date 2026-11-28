@@ -10,18 +10,18 @@ export const EligibilitySuggestionRunParamsSchema = UuidIdParamsSchema.extend({
 });
 
 export const EligibilityCriteriaSnapshotSchema = z.object({
-	maxGwa: z.number().openapi({ example: 2.5 }),
-	maxAnnualFamilyIncomeExclusive: z.number().openapi({ example: 100000 }),
+	maxGwa: z.number().optional().openapi({ example: 2.5 }),
+	maxAnnualFamilyIncomeExclusive: z.number().optional().openapi({ example: 100000 }),
+	minimumPriorityCount: z.number().int().min(1).max(3).optional().openapi({ example: 1 }),
 	priorityProofs: z
 		.string()
 		.array()
-		.openapi({ example: ['fourPsUrl', 'ipUrl', 'pwdUrl'] }),
+		.openapi({ example: ['fourPs', 'ip', 'pwd'] }),
 	rankingOrder: z.string().array().openapi({
 		example: [
-			'priorityProofs desc',
-			'annualFamilyIncome asc',
-			'gwa asc',
+			'priorityCount desc',
 			'createdAt asc',
+			'id asc',
 		],
 	}),
 });
@@ -51,12 +51,13 @@ export const EligibilitySuggestionGeneratedByUserSchema = z
 export const EligibilitySuggestionSchema = z.object({
 	rank: z.number().int().positive().openapi({ example: 1 }),
 	application: applicationWithRelationsSchema,
-	gwa: z.number().openapi({ example: 1.75 }),
-	annualFamilyIncome: z.number().openapi({ example: 84000 }),
+	gwa: z.number().nullable().openapi({ example: null }),
+	annualFamilyIncome: z.number().nullable().openapi({ example: null }),
+	priorityCount: z.number().int().min(0).max(3).openapi({ example: 1 }),
 	priorityProofs: z
 		.string()
 		.array()
-		.openapi({ example: ['fourPsUrl'] }),
+		.openapi({ example: ['fourPs'] }),
 });
 
 export const EligibilitySuggestionRunDetailResponseSchema = z.object({

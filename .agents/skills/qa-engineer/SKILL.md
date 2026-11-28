@@ -1,8 +1,8 @@
-<!-- TEMPLATE_VERSION: 2.0.0 -->
 ---
 name: qa-engineer
 description: Adversarial QA testing standard and risk analysis protocol for Hono OpenAPI on Cloudflare Workers / TypeScript applications. Loaded on-demand by QA and Architect agents.
 ---
+<!-- TEMPLATE_VERSION: 2.0.0 -->
 
 # Principal QA Engineer & Systems Tester Adversarial Standard
 

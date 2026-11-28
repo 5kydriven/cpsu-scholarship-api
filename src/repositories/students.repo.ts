@@ -8,6 +8,10 @@ type StudentProfileUpdate = Pick<
 >;
 
 export const createStudentsRepo = (db: Db) => ({
+	findById: (id: string) =>
+		db.select().from(student).where(eq(student.id, id)).limit(1)
+			.then((rows) => rows[0] ?? null),
+
 	findByStudentNumber: (studentNumber: string) =>
 		db
 			.select()

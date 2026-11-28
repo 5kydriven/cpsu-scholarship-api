@@ -1,9 +1,12 @@
 import type { NewAddress, NewApplication, NewParent } from '@/db/schema';
 import { Errors } from '@/lib/errors';
+import { validateFormAnswers } from '@/lib/application-forms';
+import type { ApplicationFormsRepo } from '@/repositories/application-forms.repo';
 import type { ApplicationsRepo } from '@/repositories/applications';
 import type { ParentsRepo } from '@/repositories/parents.repo';
 import type { AddressesRepo } from '@/repositories/addresses.repo';
 import type { StudentsRepo } from '@/repositories/students.repo';
+import { hasRole, type UserRole } from '@/constants/roles';
 import {
 	finalApplicationStatuses,
 	orderApplicationsByIds,
@@ -12,11 +15,14 @@ import {
 	toCreateApplicationError,
 } from '@/utils/application-helpers';
 
+type ApplicationActor = { id: string; role: UserRole };
+
 export const createApplicationsService = (
 	applicationsRepo: ApplicationsRepo,
 	parentsRepo: ParentsRepo,
 	addressesRepo: AddressesRepo,
 	studentsRepo: StudentsRepo,
+	applicationFormsRepo: ApplicationFormsRepo,
 ) => ({
 	async getById(id: string) {
 		const application = await applicationsRepo.findById(id);
@@ -33,13 +39,48 @@ export const createApplicationsService = (
 		application: NewApplication,
 		parents: Omit<NewParent, 'applicationId'>[],
 		addresses: Omit<NewAddress, 'applicationId'>[],
+		actor: ApplicationActor,
 	) {
+		if (!actor) throw Errors.unauthorized();
+		if (actor.role === 'student') {
+			const student = await studentsRepo.findByUserId(actor.id);
+			if (!student || student.id !== application.studentId) {
+				throw Errors.forbidden('application owner');
+			}
+		} else if (!hasRole(actor.role, 'personnel')) {
+			throw Errors.forbidden('personnel');
+		} else if (!await studentsRepo.findById(application.studentId)) {
+			throw Errors.notFound('Student not found');
+		}
+		const offering = await applicationFormsRepo.findOffering(application.offeringId);
+		if (!offering) throw Errors.notFound('Program offering not found');
+		if (!offering.isActive || offering.isArchived) {
+			throw Errors.conflict('This offering is not accepting applications');
+		}
 		const applicationPayload = { ...application };
-		const app = await applicationsRepo
-			.create(applicationPayload)
+		if (application.formVersionId) {
+			const form = await applicationFormsRepo.findById(application.formVersionId);
+			if (!form || form.offeringId !== application.offeringId) {
+				throw Errors.validation([{ field: 'formVersionId', message: 'Select a published form version for this offering' }]);
+			}
+			applicationPayload.answers = validateFormAnswers(form.definition, application.answers ?? {});
+			validateProgramApplication(form.programType, application, parents, addresses);
+		} else {
+			const forms = await applicationFormsRepo.listByOffering(application.offeringId);
+			if (forms.length > 0) {
+				throw Errors.validation([{ field: 'formVersionId', message: 'A published form version is required for this offering' }]);
+			}
+		}
+		const result = await applicationsRepo
+			.createIfOfferingOpen(applicationPayload)
 			.catch((error) => {
 				throw toCreateApplicationError(error);
 			});
+		if (result.type === 'missing') throw Errors.notFound('Program offering not found');
+		if (result.type === 'closed') {
+			throw Errors.conflict('This offering is not accepting applications');
+		}
+		const app = result.application;
 
 		try {
 			const parentPayloads = parents.map((p) => ({
@@ -51,7 +92,7 @@ export const createApplicationsService = (
 				applicationId: app.id,
 			}));
 
-			await parentsRepo.createMany(parentPayloads);
+			if (parentPayloads.length > 0) await parentsRepo.createMany(parentPayloads);
 			await addressesRepo.createMany(addressPayloads);
 			const updatedStudent = await studentsRepo.updateSubmittedProfile(
 				app.studentId,
@@ -208,6 +249,9 @@ export const createApplicationsService = (
 	async update(id: string, application: Partial<NewApplication>) {
 		const applicationToUpdate = await applicationsRepo.findById(id);
 		if (!applicationToUpdate) throw Errors.notFound('Application not found');
+		if (applicationToUpdate.formVersionId || application.formVersionId || application.answers) {
+			throw Errors.conflict('Versioned submissions cannot be changed through the legacy update operation');
+		}
 		return applicationsRepo.update(id, application);
 	},
 
@@ -231,6 +275,32 @@ export const createApplicationsService = (
 		return { rows: rows.map(toApplicationResponse), ...meta };
 	},
 });
+
+const validateProgramApplication = (
+	programType: 'tes' | 'tdp',
+	application: NewApplication,
+	parents: Omit<NewParent, 'applicationId'>[],
+	addresses: Omit<NewAddress, 'applicationId'>[],
+) => {
+	const permanentAddress = addresses.find((address) => address.type === 'permanent');
+	const details: { field: string; message: string }[] = [];
+	if (!permanentAddress) {
+		details.push({ field: 'addresses', message: 'A permanent address is required' });
+	}
+	if (programType === 'tes') {
+		if (!application.middleName?.trim()) {
+			details.push({ field: 'middleName', message: 'TES requires a middle name; enter N/A when not applicable' });
+		}
+		if (!permanentAddress?.barangay?.trim()) {
+			details.push({ field: 'addresses', message: 'TES requires a permanent barangay' });
+		}
+		const mother = parents.find((parent) => parent.type === 'mother');
+		if (!mother?.firstName.trim() || !mother.lastName.trim()) {
+			details.push({ field: 'parents', message: 'TES requires the mother\'s given name and maiden surname' });
+		}
+	}
+	if (details.length > 0) throw Errors.validation(details);
+};
 
 const buildFullName = (
 	application: Pick<

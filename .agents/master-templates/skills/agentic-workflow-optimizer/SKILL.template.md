@@ -1,8 +1,8 @@
-<!-- TEMPLATE_VERSION: 2.0.0 -->
 ---
 name: agentic-workflow-optimizer
 description: Playbook for auditing, refactoring, and optimizing agentic operating systems, subagents, context budgets, and memory systems for maximum signal and minimum token burning.
 ---
+<!-- TEMPLATE_VERSION: 2.0.0 -->
 
 # Agentic Workflow & Token Optimization Playbook
 

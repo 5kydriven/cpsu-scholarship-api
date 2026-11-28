@@ -1,5 +1,6 @@
 import type { EligibilityCriteriaSnapshot } from '@/db/schema';
 import { Errors } from '@/lib/errors';
+import { hasMeaningfulPriorityValue } from '@/lib/application-priority-values';
 import type { ApplicationsRepo } from '@/repositories/applications';
 import type {
 	EligibilitySuggestionRunDetail,
@@ -12,24 +13,18 @@ import {
 	type ApplicationRecord,
 } from '@/utils/application-helpers';
 
-const maxGwa = 2.5;
-const maxAnnualFamilyIncomeExclusive = 100000;
 const criteriaSnapshot: EligibilityCriteriaSnapshot = {
-	maxGwa,
-	maxAnnualFamilyIncomeExclusive,
-	priorityProofs: ['fourPsUrl', 'ipUrl', 'pwdUrl'],
+	minimumPriorityCount: 1,
+	priorityProofs: ['fourPs', 'ip', 'pwd'],
 	rankingOrder: [
-		'priorityProofs desc',
-		'annualFamilyIncome asc',
-		'gwa asc',
+		'priorityCount desc',
 		'createdAt asc',
+		'id asc',
 	],
 };
 
 type EligibleApplication = {
 	application: ApplicationRecord;
-	gwa: number;
-	annualFamilyIncome: number;
 	priorityProofs: string[];
 };
 
@@ -67,21 +62,15 @@ export const createEligibilitySuggestionsService = (
 			await applicationsRepo.findPendingByOfferingId(offeringId);
 		const rankedApplications = pendingApplications
 			.map(toEligibleApplication)
-			.filter((application): application is EligibleApplication => {
-				if (!application) return false;
-				return (
-					application.gwa <= maxGwa &&
-					application.annualFamilyIncome < maxAnnualFamilyIncomeExclusive
-				);
-			})
+			.filter((application): application is EligibleApplication => application !== null)
 			.sort(compareEligibleApplications);
 
 		const generatedAt = new Date().toISOString();
 		const suggestionPayloads = rankedApplications.map((application, index) => ({
 			applicationId: application.application.id,
 			rank: index + 1,
-			gwa: application.gwa.toFixed(2),
-			annualFamilyIncome: application.annualFamilyIncome.toFixed(2),
+			gwa: null,
+			annualFamilyIncome: null,
 			priorityProofs: application.priorityProofs,
 		}));
 
@@ -114,8 +103,9 @@ export const createEligibilitySuggestionsService = (
 				application: toApplicationResponse(
 					orderedApplications[index] ?? application.application,
 				),
-				gwa: application.gwa,
-				annualFamilyIncome: application.annualFamilyIncome,
+				gwa: null,
+				annualFamilyIncome: null,
+				priorityCount: application.priorityProofs.length,
 				priorityProofs: application.priorityProofs,
 			})),
 		};
@@ -154,20 +144,12 @@ export const createEligibilitySuggestionsService = (
 const toEligibleApplication = (
 	application: ApplicationRecord,
 ): EligibleApplication | null => {
-	const gwa = parseDecimal(application.gwa);
-	const annualFamilyIncome = application.parents.reduce((total, parent) => {
-		const monthlyIncome = parseDecimal(parent.monthlyIncome);
-		if (monthlyIncome === null) return Number.NaN;
-		return total + monthlyIncome * 12;
-	}, 0);
-
-	if (gwa === null || Number.isNaN(annualFamilyIncome)) return null;
+	const priorityProofs = getPriorityProofs(application);
+	if (priorityProofs.length === 0) return null;
 
 	return {
 		application,
-		gwa,
-		annualFamilyIncome,
-		priorityProofs: getPriorityProofs(application),
+		priorityProofs,
 	};
 };
 
@@ -175,31 +157,22 @@ const compareEligibleApplications = (
 	left: EligibleApplication,
 	right: EligibleApplication,
 ) => {
-	const leftHasPriority = left.priorityProofs.length > 0 ? 0 : 1;
-	const rightHasPriority = right.priorityProofs.length > 0 ? 0 : 1;
-
 	return (
-		leftHasPriority - rightHasPriority ||
-		left.annualFamilyIncome - right.annualFamilyIncome ||
-		left.gwa - right.gwa ||
-		left.application.createdAt.localeCompare(right.application.createdAt)
+		right.priorityProofs.length - left.priorityProofs.length ||
+		Date.parse(left.application.createdAt) - Date.parse(right.application.createdAt) ||
+		left.application.id.localeCompare(right.application.id)
 	);
 };
 
 const getPriorityProofs = (
-	application: Pick<ApplicationRecord, 'fourPsUrl' | 'ipUrl' | 'pwdUrl'>,
-) =>
-	[
-		application.fourPsUrl ? 'fourPsUrl' : null,
-		application.ipUrl ? 'ipUrl' : null,
-		application.pwdUrl ? 'pwdUrl' : null,
+	application: Pick<ApplicationRecord, 'answers'>,
+) => {
+	const answers = application.answers ?? {};
+	return [
+		hasMeaningfulPriorityValue(answers.fourPsId) ? 'fourPs' : null,
+		hasMeaningfulPriorityValue(answers.ipId) || hasMeaningfulPriorityValue(answers.indigenousPeopleGroup) ? 'ip' : null,
+		hasMeaningfulPriorityValue(answers.pwdId) ? 'pwd' : null,
 	].filter((proof): proof is string => proof !== null);
-
-const parseDecimal = (value: string | null | undefined) => {
-	if (!value) return null;
-
-	const parsed = Number(value.replace(/,/g, '').trim());
-	return Number.isFinite(parsed) ? parsed : null;
 };
 
 const isUniqueConstraintError = (error: unknown) =>
@@ -255,8 +228,9 @@ const toRunDetailResponse = (run: EligibilitySuggestionRunDetail) => ({
 	suggestions: run.suggestions.map((suggestion) => ({
 		rank: suggestion.rank,
 		application: toApplicationResponse(suggestion.application),
-		gwa: Number(suggestion.gwa),
-		annualFamilyIncome: Number(suggestion.annualFamilyIncome),
+		gwa: suggestion.gwa === null ? null : Number(suggestion.gwa),
+		annualFamilyIncome: suggestion.annualFamilyIncome === null ? null : Number(suggestion.annualFamilyIncome),
+		priorityCount: suggestion.priorityProofs.length,
 		priorityProofs: suggestion.priorityProofs,
 	})),
 });

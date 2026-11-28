@@ -2,10 +2,12 @@ import type { Db } from '@/db';
 import {
 	applications,
 	payouts,
+	programOfferings,
 	student,
 	type NewApplication,
 } from '@/db/schema';
 import { decodeCursor, encodeCursor } from '@/lib/pagination';
+import { hasMeaningfulPriorityValue } from '@/lib/application-priority-values';
 import { computeGraduationSchoolYear } from '@/utils/school-year';
 import {
 	and,
@@ -64,6 +66,15 @@ export const createApplicationsRepo = (db: Db) => ({
 			.returning()
 			.then((r) => r[0]),
 
+	createIfOfferingOpen: (data: NewApplication) => db.transaction(async (tx) => {
+		const [offering] = await tx.select().from(programOfferings)
+			.where(eq(programOfferings.id, data.offeringId)).for('update');
+		if (!offering) return { type: 'missing' } as const;
+		if (!offering.isActive || offering.isArchived) return { type: 'closed' } as const;
+		const [application] = await tx.insert(applications).values(data).returning();
+		return { type: 'created', application } as const;
+	}),
+
 	update: (id: string, data: Partial<NewApplication>) =>
 		db
 			.update(applications)
@@ -78,6 +89,19 @@ export const createApplicationsRepo = (db: Db) => ({
 		}
 
 		return db.transaction(async (tx) => {
+			const requestedApplications = await tx.select({ offeringId: applications.offeringId })
+				.from(applications).where(inArray(applications.id, ids));
+			const offeringIds = [...new Set(requestedApplications.map((application) => application.offeringId))];
+			if (offeringIds.length === 0) return { type: 'missing' as const, missingIds: ids };
+
+			// Serialize budget reservations before re-reading application state.
+			await tx.select({ id: programOfferings.id }).from(programOfferings)
+				.where(inArray(programOfferings.id, offeringIds))
+				.orderBy(asc(programOfferings.id)).for('update');
+			await tx.select({ id: applications.id }).from(applications)
+				.where(inArray(applications.id, ids))
+				.orderBy(asc(applications.id)).for('update');
+
 			const applicationsToApprove = await tx.query.applications.findMany({
 				where: inArray(applications.id, ids),
 				with: applicationWithRelations,
@@ -100,38 +124,37 @@ export const createApplicationsRepo = (db: Db) => ({
 				return { type: 'final' as const, applications: finalApplications };
 			}
 
-			for (const application of applicationsToApprove) {
+			const committedTotals = await tx.select({
+				offeringId: applications.offeringId,
+				total: sql<string>`coalesce(sum(${payouts.amount}), 0)`,
+			}).from(payouts)
+				.innerJoin(applications, eq(payouts.applicationId, applications.id))
+				.where(and(inArray(applications.offeringId, offeringIds), eq(applications.status, 'approved')))
+				.groupBy(applications.offeringId);
+			const reservedCents = new Map(committedTotals.map((row) => [row.offeringId, Math.round(Number(row.total) * 100)]));
+			const approvals = applicationsToApprove.map((application) => {
 				const offering = application.offering;
-				const [{ total }] = await tx
-					.select({
-						total: sql<string>`coalesce(sum(${payouts.amount}), 0)`,
-					})
-					.from(payouts)
-					.innerJoin(
-						applications,
-						eq(payouts.applicationId, applications.id),
-					)
-					.where(
-						and(
-							eq(applications.offeringId, application.offeringId),
-							eq(applications.status, 'approved'),
-						),
-					);
-				const totalReleased = Number(total);
-				const amountPerSemester = Number(offering.amountPerSemester);
-				const totalBudget = Number(offering.totalBudget);
+				const payoutCents = Math.round(Number(offering.amountPerSemester) * 100)
+					+ (hasMeaningfulPriorityValue(application.answers?.pwdId)
+						? Math.round(Number(offering.pwdAdditional) * 100) : 0);
+				return {
+					application,
+					payoutCents,
+					expectedGraduationSy: computeGraduationSchoolYear(application.yearLevel, offering.schoolYear),
+				};
+			});
 
-				if (totalReleased + amountPerSemester * 2 > totalBudget) {
+			// Validate the entire batch before any approval or payout is written.
+			for (const { application, payoutCents } of approvals) {
+				const nextReserved = (reservedCents.get(application.offeringId) ?? 0)
+					+ payoutCents * approvalSemesters.length;
+				if (nextReserved > Math.round(Number(application.offering.totalBudget) * 100)) {
 					return { type: 'budget_exceeded' as const };
 				}
+				reservedCents.set(application.offeringId, nextReserved);
+			}
 
-				const expectedGraduationSy = computeGraduationSchoolYear(
-					application.yearLevel,
-					offering.schoolYear,
-				);
-				const payoutAmount =
-					amountPerSemester +
-					(application.pwdUrl ? Number(offering.pwdAdditional) : 0);
+			for (const { application, payoutCents, expectedGraduationSy } of approvals) {
 
 				await tx
 					.update(applications)
@@ -155,7 +178,7 @@ export const createApplicationsRepo = (db: Db) => ({
 					approvalSemesters.map((semester) => ({
 						applicationId: application.id,
 						semester,
-						amount: payoutAmount.toFixed(2),
+						amount: (payoutCents / 100).toFixed(2),
 						status: 'pending' as const,
 					})),
 				);

@@ -15,8 +15,9 @@ import { user } from './auth';
 import { programOfferings } from './program_offerings';
 
 export type EligibilityCriteriaSnapshot = {
-	maxGwa: number;
-	maxAnnualFamilyIncomeExclusive: number;
+	maxGwa?: number;
+	maxAnnualFamilyIncomeExclusive?: number;
+	minimumPriorityCount?: number;
 	priorityProofs: string[];
 	rankingOrder: string[];
 };
@@ -69,11 +70,11 @@ export const eligibilitySuggestions = pgTable(
 			.notNull()
 			.references(() => applications.id, { onDelete: 'cascade' }),
 		rank: integer('rank').notNull(),
-		gwa: numeric('gwa', { precision: 4, scale: 2 }).notNull(),
+		gwa: numeric('gwa', { precision: 4, scale: 2 }),
 		annualFamilyIncome: numeric('annual_family_income', {
 			precision: 12,
 			scale: 2,
-		}).notNull(),
+		}),
 		priorityProofs: jsonb('priority_proofs').$type<string[]>().notNull(),
 		createdAt: timestamp('created_at', { withTimezone: true, mode: 'string' })
 			.defaultNow()

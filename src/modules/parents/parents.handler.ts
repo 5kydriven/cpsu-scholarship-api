@@ -1,5 +1,6 @@
 import { createCursorPage, createOffsetPage } from '@/lib/pagination';
 import { createParentsRepo } from '@/repositories/parents.repo';
+import { createApplicationsRepo } from '@/repositories/applications';
 import { createParentsService } from '@/services/parents.service';
 import { AppEnv } from '@/types/app';
 import { RouteHandler } from '@hono/zod-openapi';
@@ -14,7 +15,10 @@ import {
 } from './parents.route';
 
 const getParentsService = (c: Context<AppEnv>) =>
-	createParentsService(createParentsRepo(c.get('db')));
+	createParentsService(
+		createParentsRepo(c.get('db')),
+		createApplicationsRepo(c.get('db')),
+	);
 
 export const listParents: RouteHandler<
 	typeof listParentsRoute,

@@ -43,6 +43,10 @@ export const parentInsertSchema = createInsertSchema(
 	parentSchemaExamples,
 ).omit({
 	...generatedFields,
+}).extend({
+	vitalStatus: z.enum(['living', 'deceased', 'unknown']),
+	occupation: z.string(),
+	monthlyIncome: z.string(),
 });
 
 export const parentUpdateSchema = createUpdateSchema(
@@ -50,7 +54,8 @@ export const parentUpdateSchema = createUpdateSchema(
 	parentSchemaExamples,
 ).omit({
 	...generatedFields,
-});
+	applicationId: true,
+}).strict();
 
 export const ParentsOffsetResponseSchema =
 	createOffsetResponseSchema(parentSelectSchema);

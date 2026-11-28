@@ -1,6 +1,7 @@
 import z from 'zod';
 import { APPLICATION_YEAR_LEVELS } from '@/constants/year-level';
 import { applications } from '@/db/schema';
+import { FormAnswersSchema } from '@/lib/application-forms';
 import { courseSelectSchema } from '../courses/courses.schema';
 import {
 	parentInsertSchema,
@@ -94,7 +95,7 @@ const applicationSchemaExamples = {
 export const applicationSelectSchema = createSelectSchema(
 	applications,
 	applicationSchemaExamples,
-);
+).extend({ answers: FormAnswersSchema });
 
 const applicationAddressInputSchema = AddressInsertSchema.omit({
 	applicationId: true,
@@ -135,7 +136,7 @@ export const ApplicationsOffsetQuerySchema = OffsetQuerySchema.extend({
 	order: z.enum(['asc', 'desc']).default('desc').openapi({ example: 'desc' }),
 });
 
-export const applicationInsertSchema = createInsertSchema(
+const applicationBaseInsertSchema = createInsertSchema(
 	applications,
 	applicationSchemaExamples,
 )
@@ -147,6 +148,8 @@ export const applicationInsertSchema = createInsertSchema(
 		yearLevelAtApproval: true,
 		expectedGraduationSy: true,
 		maxPayoutSy: true,
+		formVersionId: true,
+		answers: true,
 	})
 	.extend({
 		yearLevel: z.enum(APPLICATION_YEAR_LEVELS).openapi({ example: '2' }),
@@ -170,5 +173,45 @@ export const applicationInsertSchema = createInsertSchema(
 				'At least one and at most two parent or guardian records are required for the application',
 		}),
 	});
+
+const legacyApplicationInsertSchema = applicationBaseInsertSchema.extend({
+	gwa: z.string(),
+	citizenship: z.string(),
+	birthplace: z.string(),
+	numberOfSiblings: z.string(),
+	schoolSector: z.string(),
+	schoolName: z.string(),
+	schoolAddress: z.string(),
+}).strict();
+
+export const versionedApplicationInsertSchema = applicationBaseInsertSchema.extend({
+	formVersionId: z.uuid(),
+	answers: FormAnswersSchema,
+	courseId: z.uuid(),
+	firstName: z.string().trim().min(1),
+	lastName: z.string().trim().min(1),
+	gender: z.enum(['male', 'female']),
+	birthdate: z.iso.date(),
+	email: z.email(),
+	contactNumber: z.string().trim().min(1),
+	parents: applicationParentInputSchema.partial({
+		vitalStatus: true,
+		occupation: true,
+		monthlyIncome: true,
+	}).extend({
+		firstName: z.string().trim().min(1),
+		lastName: z.string().trim().min(1),
+	}).array().max(2).default([]),
+	addresses: applicationAddressInputSchema.partial({ barangay: true }).extend({
+		province: z.string().trim().min(1),
+		cityMunicipality: z.string().trim().min(1),
+		zipCode: z.string().trim().min(1),
+	}).array().min(1).max(2),
+});
+
+export const applicationInsertSchema = z.union([
+	versionedApplicationInsertSchema,
+	legacyApplicationInsertSchema,
+]);
 
 export type CreateApplicationInput = z.infer<typeof applicationInsertSchema>;

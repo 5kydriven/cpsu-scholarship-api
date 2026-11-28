@@ -25,11 +25,16 @@ export const orderApplicationsByIds = (
 		.filter((application): application is ApplicationRecord => !!application);
 };
 
-export const isUniqueConstraintError = (error: unknown) =>
-	typeof error === 'object' &&
-	error !== null &&
-	'code' in error &&
-	error.code === '23505';
+export const isUniqueConstraintError = (error: unknown): boolean => {
+	const seen = new Set<unknown>();
+	let current = error;
+	while (typeof current === 'object' && current !== null && !seen.has(current)) {
+		seen.add(current);
+		if ('code' in current && current.code === '23505') return true;
+		current = 'cause' in current ? current.cause : null;
+	}
+	return false;
+};
 
 export const toCreateApplicationError = (error: unknown) => {
 	if (isUniqueConstraintError(error)) {

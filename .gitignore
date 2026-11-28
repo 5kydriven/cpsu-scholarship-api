@@ -32,3 +32,5 @@ lerna-debug.log*
 
 # misc
 .DS_Store
+# Excel files in data, including macro workbooks and nested folders
+/data/**/*.[xX][lL]*

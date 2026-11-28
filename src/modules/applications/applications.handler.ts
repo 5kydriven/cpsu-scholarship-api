@@ -5,7 +5,9 @@ import { createApplicationsRepo } from '@/repositories/applications';
 import { createAddressesRepo } from '@/repositories/addresses.repo';
 import { createParentsRepo } from '@/repositories/parents.repo';
 import { createStudentsRepo } from '@/repositories/students.repo';
+import { createApplicationFormsRepo } from '@/repositories/application-forms.repo';
 import { createApplicationsService } from '@/services/applications.service';
+import { Errors } from '@/lib/errors';
 import type { AppEnv } from '@/types/app';
 import type {
 	acceptApplicationRoute,
@@ -24,6 +26,7 @@ const getApplicationsService = (c: Context<AppEnv>) =>
 		createParentsRepo(c.get('db')),
 		createAddressesRepo(c.get('db')),
 		createStudentsRepo(c.get('db')),
+		createApplicationFormsRepo(c.get('db')),
 	);
 
 export const createApplication: RouteHandler<
@@ -31,8 +34,10 @@ export const createApplication: RouteHandler<
 	AppEnv
 > = async (c) => {
 	const { parents, addresses, ...application } = c.req.valid('json');
+	const user = c.get('user');
+	if (!user) throw Errors.unauthorized();
 	const service = getApplicationsService(c);
-	const result = await service.create(application, parents, addresses);
+	const result = await service.create(application, parents, addresses, user);
 
 	return c.json(result, 201);
 };

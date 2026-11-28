@@ -1,0 +1,5 @@
+# Project-scoped MCP servers for Codex. Project skills are discovered from
+# .agents/skills/ and use standard SKILL.md frontmatter.
+
+[mcp_servers.openaiDeveloperDocs]
+url = "https://developers.openai.com/mcp"
