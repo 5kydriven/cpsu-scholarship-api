@@ -1,3 +1,4 @@
+import { hasRole } from '@/constants/roles';
 import { createCursorPage, createOffsetPage } from '@/lib/pagination';
 import { createApplicationsRepo } from '@/repositories/applications';
 import { createEligibilitySuggestionsRepo } from '@/repositories/eligibility_suggestions.repo';
@@ -36,7 +37,11 @@ export const listProgramOfferings: RouteHandler<
 > = async (c) => {
 	const { page, perPage, search, sort, order } = c.req.valid('query');
 	const service = getProgramOfferingsService(c);
-	const { rows, total } = await service.listPublicOffset({
+	const user = c.get('user');
+	const listOffset = user && hasRole(user.role, 'personnel')
+		? service.listOffset
+		: service.listPublicOffset;
+	const { rows, total } = await listOffset({
 		page,
 		perPage,
 		search,
@@ -56,8 +61,12 @@ export const listProgramOfferingsCursor: RouteHandler<
 > = async (c) => {
 	const { cursor, perPage, direction } = c.req.valid('query');
 	const service = getProgramOfferingsService(c);
+	const user = c.get('user');
+	const listCursor = user && hasRole(user.role, 'personnel')
+		? service.listCursor
+		: service.listPublicCursor;
 	const { rows, nextCursor, prevCursor, hasNext, hasPrev } =
-		await service.listPublicCursor({
+		await listCursor({
 			cursor: cursor ?? null,
 			perPage,
 			direction,
@@ -81,7 +90,10 @@ export const getProgramOffering: RouteHandler<
 > = async (c) => {
 	const { id } = c.req.valid('param');
 	const service = getProgramOfferingsService(c);
-	const programOffering = await service.getPublicById(id);
+	const user = c.get('user');
+	const programOffering = user && hasRole(user.role, 'personnel')
+		? await service.getById(id)
+		: await service.getPublicById(id);
 
 	return c.json(programOffering, 200);
 };
