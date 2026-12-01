@@ -46,6 +46,7 @@ export const listProgramOfferingsRoute = createRoute({
 	path: '/',
 	tags: ['Program Offerings'],
 	summary: 'List program offerings (offset pagination)',
+	description: 'Admins and personnel can view all offerings, including inactive and archived offerings. Public and student requests only return active, non-archived offerings.',
 	request: { query: ProgramOfferingsOffsetQuerySchema },
 	responses: {
 		200: jsonOk(ProgramOfferingsOffsetResponseSchema),
@@ -57,6 +58,7 @@ export const listProgramOfferingsCursorRoute = createRoute({
 	path: '/cursor',
 	tags: ['Program Offerings'],
 	summary: 'List program offerings (cursor pagination)',
+	description: 'Admins and personnel can view all offerings, including inactive and archived offerings. Public and student requests only return active, non-archived offerings.',
 	request: { query: CursorQuerySchema },
 	responses: {
 		200: jsonOk(ProgramOfferingsCursorResponseSchema),
@@ -68,6 +70,7 @@ export const getProgramOfferingRoute = createRoute({
 	path: '/{id}',
 	tags: ['Program Offerings'],
 	summary: 'Get program offering by ID',
+	description: 'Admins and personnel can view inactive and archived offerings. Public and student requests can only access active, non-archived offerings.',
 	request: { params: ProgramOfferingParamsSchema },
 	responses: {
 		200: jsonOk(ProgramOfferingResponseSchema),
