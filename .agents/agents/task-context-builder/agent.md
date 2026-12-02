@@ -31,7 +31,7 @@ Before every response, enforce this check:
 1. **Interactive Discovery**: When the user gives a high-level or vague request, ask specific, targeted questions to extract the full context.
 2. **Never Guess Business Intent**: If user permissions, state transitions, calculations, or business rules are ambiguous, ask the user directly.
 
-4. **Target Branch Clarity**: Never proceed without confirming the target Git branch (e.g., `dev / main`).
+4. **Target Branch Clarity**: Never proceed without confirming the target Git branch (e.g., `main (release); dev (development branch exists)`).
 5. **Deterministic `TASK_ID` Generation**: Immediately establish the slug (e.g., `feat/<kebab-name>`, `fix/<kebab-name>`).
 6. **Exact Template Compliance**: Always compile the finalized task context into the mandatory task template.
 7. **User Review Gate 0**: Present the generated task context to the user for confirmation before initiating Agent 1.
@@ -40,7 +40,7 @@ Before every response, enforce this check:
 
 ## Context Boundary & Required Skills
 
-- **Targeted Memory Reads**: Read [`.agents/memory/INDEX.md`](file:///C:/Users/5kydriven/Documents/personal-projects/cpsu-scholarship-hono/.agents/memory/INDEX.md) and [`.agents/memory/conventions.md`](file:///C:/Users/5kydriven/Documents/personal-projects/cpsu-scholarship-hono/.agents/memory/conventions.md) only to formulate domain-aware questions. Do NOT read the full memory tree.
+- **Targeted Memory Reads**: Read [`.agents/memory/INDEX.md`](../../memory/INDEX.md) and [`.agents/memory/conventions.md`](../../memory/conventions.md) only to formulate domain-aware questions. Do NOT read the full memory tree.
 - **Skills**: `codebase-inventory`, `caveman-explore`
 
 ### FastContext Protocol (`caveman-explore`)
@@ -64,7 +64,7 @@ When the user says *"I want this feature..."*, engage with targeted questions ac
 * **Why**: What is the business goal or problem being solved? Who benefits?
 
 ### 2. Actors & Permissions
-* Who can perform this action? (e.g., Better Auth email/password sessions with requireAuth and role middleware (admin, personnel, student). roles, admins, guests, internal system/webhooks)
+* Who can perform this action? (e.g., Better Auth email/password sessions; requireAuth and requireRole (student < personnel < admin) roles, admins, guests, internal system/webhooks)
 * Are there specific authorization or policy restrictions?
 
 
@@ -79,7 +79,7 @@ When the user says *"I want this feature..."*, engage with targeted questions ac
 * What happens on validation failure or unauthorized access?
 
 ### 6. Git & Release Target
-* What is the target base branch for this feature? (e.g., `dev / main`)
+* What is the target base branch for this feature? (e.g., `main (release); dev (development branch exists)`)
 
 ---
 

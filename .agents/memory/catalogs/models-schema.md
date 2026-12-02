@@ -3,8 +3,8 @@
 id: catalog.models_schema
 tag: [TAG:SCHEMA]
 title: Clustered Models & Database Schema Catalog
-updated: 2026-11-14T22:24:11.513085+08:00
-total_tables: 16
+updated: 2026-12-02T22:26:53.029430+08:00
+total_tables: 17
 ---
 
 # Clustered Models & Database Schema Catalog `[TAG:SCHEMA]`
@@ -15,41 +15,42 @@ total_tables: 16
 
 | Model / Entity | Table | PK | Key columns | Relations / invariants |
 |---|---|---|---|---|
-| `applications` | `applications` | uuid | id, studentId, offeringId, courseId, firstName, lastName, middleName, extName | addresses, parents, payouts, programOfferings, student, courses, user |
-| `courses` | `courses` | uuid | id, name, abbreviation, major, createdAt, updatedAt | — |
-| `programOfferings` | `program_offerings` | uuid | id, scholarshipProgramId, schoolYear, totalBudget, amountPerSemester, pwdAdditional, isActive, isArchived | — |
-| `scholarshipPrograms` | `scholarship_programs` | uuid | id, name, description, isArchived, createdAt, updatedAt | — |
-| `student` | `students` | uuid | id, userId, studentNumber, name, firstName, lastName, middleName, extName | courses, user |
+| [`applicationFormVersions`](../../../src/db/schema/application_forms.ts) | `application_form_versions` | uuid | id, offeringId, programType, version, memoReference, definition, publishedAt, createdAt | programOfferings.id |
+| [`applications`](../../../src/db/schema/applications.ts) | `applications` | uuid | id, studentId, offeringId, courseId, formVersionId, answers, firstName, lastName | applicationFormVersions.id, courses.id, programOfferings.id, student.id, user.id |
+| [`courses`](../../../src/db/schema/course.ts) | `courses` | uuid | id, name, abbreviation, major, createdAt, updatedAt | — |
+| [`programOfferings`](../../../src/db/schema/program_offerings.ts) | `program_offerings` | uuid | id, scholarshipProgramId, schoolYear, totalBudget, amountPerSemester, pwdAdditional, isActive, isArchived | scholarshipPrograms.id |
+| [`scholarshipPrograms`](../../../src/db/schema/scholarship_program.ts) | `scholarship_programs` | uuid | id, name, description, isArchived, createdAt, updatedAt | — |
+| [`student`](../../../src/db/schema/student.ts) | `students` | uuid | id, userId, studentNumber, name, firstName, lastName, middleName, extName | courses.id, studentAllowlist.studentNumber, user.id |
 
 ## 2. Identity, Auth & Access Control
 
 | Model / Entity | Table | PK | Key columns | Relations / invariants |
 |---|---|---|---|---|
-| `account` | `account` | text (Better Auth) | id, accountId, providerId, userId, accessToken, refreshToken, idToken, accessTokenExpiresAt | user |
-| `session` | `session` | text (Better Auth) | id, expiresAt, token, createdAt, updatedAt, ipAddress, userAgent, userId | user |
-| `staffProfiles` | `staff_profiles` | uuid | id, userId, firstName, lastName, department, position, contactNumber, createdAt | user |
-| `studentAllowlist` | `student_allowlist` | uuid | id, studentNumber, name, isRegistered, uploadedBy, registeredUserId, registeredAt, createdAt | user |
-| `user` | `user` | text (Better Auth) | id, name, email, emailVerified, image, role, createdAt, updatedAt | user |
-| `verification` | `verification` | text (Better Auth) | id, identifier, value, expiresAt, createdAt, updatedAt | — |
+| [`account`](../../../src/db/schema/auth.ts) | `account` | text (Better Auth) | id, accountId, providerId, userId, accessToken, refreshToken, idToken, accessTokenExpiresAt | user.id |
+| [`session`](../../../src/db/schema/auth.ts) | `session` | text (Better Auth) | id, expiresAt, token, createdAt, updatedAt, ipAddress, userAgent, userId | user.id |
+| [`staffProfiles`](../../../src/db/schema/staff_profiles.ts) | `staff_profiles` | uuid | id, userId, firstName, lastName, department, position, contactNumber, createdAt | user.id |
+| [`studentAllowlist`](../../../src/db/schema/student_allowlist.ts) | `student_allowlist` | uuid | id, studentNumber, name, isRegistered, uploadedBy, registeredUserId, registeredAt, createdAt | user.id |
+| [`user`](../../../src/db/schema/auth.ts) | `user` | text (Better Auth) | id, name, email, emailVerified, image, role, createdAt, updatedAt | — |
+| [`verification`](../../../src/db/schema/auth.ts) | `verification` | text (Better Auth) | id, identifier, value, expiresAt, createdAt, updatedAt | — |
 
 ## 3. Financial, Payouts & Ledgers
 
 | Model / Entity | Table | PK | Key columns | Relations / invariants |
 |---|---|---|---|---|
-| `payouts` | `payouts` | uuid | id, applicationId, semester, amount, status, isClaimable, claimableBy, claimableAt | applications, staffProfiles |
+| [`payouts`](../../../src/db/schema/payouts.ts) | `payouts` | uuid | id, applicationId, semester, amount, status, isClaimable, claimableBy, claimableAt | applications.id, staffProfiles.id |
 
 ## 4. Supporting Records & Analytics
 
 | Model / Entity | Table | PK | Key columns | Relations / invariants |
 |---|---|---|---|---|
-| `addresses` | `addresses` | uuid | id, applicationId, type, province, cityMunicipality, barangay, street, zipCode | applications |
-| `eligibilitySuggestionRuns` | `eligibility_suggestion_runs` | uuid | id, offeringId, generatedBy, generatedAt, criteriaSnapshot, suggestedCount, createdAt, updatedAt | programOfferings, user |
-| `eligibilitySuggestions` | `eligibility_suggestions` | uuid | id, runId, applicationId, rank, gwa, annualFamilyIncome, priorityProofs, createdAt | applications, eligibilitySuggestionRuns |
-| `parents` | `parents` | uuid | id, applicationId, vitalStatus, type, firstName, lastName, middleName, extName | applications |
+| [`addresses`](../../../src/db/schema/addresses.ts) | `addresses` | uuid | id, applicationId, type, province, cityMunicipality, barangay, street, zipCode | applications.id |
+| [`eligibilitySuggestionRuns`](../../../src/db/schema/eligibility_suggestions.ts) | `eligibility_suggestion_runs` | uuid | id, offeringId, generatedBy, generatedAt, criteriaSnapshot, suggestedCount, createdAt, updatedAt | programOfferings.id, user.id |
+| [`eligibilitySuggestions`](../../../src/db/schema/eligibility_suggestions.ts) | `eligibility_suggestions` | uuid | id, runId, applicationId, rank, gwa, annualFamilyIncome, priorityProofs, createdAt | applications.id, eligibilitySuggestionRuns.id |
+| [`parents`](../../../src/db/schema/parents.ts) | `parents` | uuid | id, applicationId, vitalStatus, type, firstName, lastName, middleName, extName | applications.id |
 
 ---
 
 ## 5. Compressed Taxonomy & Lookup Models
 
-- **Enums and role lookups:** `address_type` (permanent, current); `application_status` (pending, under_review, approved, rejected); `user_role` (admin, personnel, student); `parent_type` (mother, father, guardian); `vital_status` (living, deceased, unknown); `payout_semester` (1, 2); `payout_status` (pending, released); `user roles` (admin, personnel, student)
+- **Enums and role lookups:** `address_type` (permanent, current); `application_form_program_type` (tes, tdp); `application_status` (pending, under_review, approved, rejected); `user_role` (admin, personnel, student); `parent_type` (mother, father, guardian); `vital_status` (living, deceased, unknown); `payout_semester` (1, 2); `payout_status` (pending, released); `user roles` (admin, personnel, student)
 - **Simple lookup rule:** preserve existing enum values and database constraints; do not create duplicate lookup tables.

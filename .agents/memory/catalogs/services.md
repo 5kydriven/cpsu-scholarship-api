@@ -3,7 +3,7 @@
 id: catalog.services
 tag: [TAG:SERVICES]
 title: Active Core Services & Factory Catalog
-updated: 2026-11-14T22:24:11.513085+08:00
+updated: 2026-12-02T22:26:53.029430+08:00
 ---
 
 # Active Core Services & Factory Catalog `[TAG:SERVICES]`
@@ -14,31 +14,32 @@ updated: 2026-11-14T22:24:11.513085+08:00
 
 | Service / Factory | File | Capability / methods |
 |---|---|---|
-| `createAnalyticsService` | [`src/services/analytics.service.ts`](file:///C:/Users/5kydriven/Documents/personal-projects/cpsu-scholarship-hono/src/services/analytics.service.ts) | Metric query orchestration, filter resolution, formatting, and optional AI chat. `listMetrics()`, `query()`, `chat()` |
+| `createAnalyticsService` | [`src/services/analytics.service.ts`](../../../src/services/analytics.service.ts) | Metric query orchestration, filter resolution, formatting, and optional AI chat. `listMetrics()`, `query()`, `chat()` |
 ## Applications
 
 | Service / Factory | File | Capability / methods |
 |---|---|---|
-| `createAddressesService` | [`src/services/addresses.service.ts`](file:///C:/Users/5kydriven/Documents/personal-projects/cpsu-scholarship-hono/src/services/addresses.service.ts) | CRUD and batch persistence for application addresses. `getById()`, `delete()`, `create()`, `update()`, `listOffset()`, `listCursor()` |
-| `createApplicationsService` | [`src/services/applications.service.ts`](file:///C:/Users/5kydriven/Documents/personal-projects/cpsu-scholarship-hono/src/services/applications.service.ts) | Composite application creation, review transitions, approval, rejection, and pagination. `getById()`, `delete()`, `create()`, `accept()`, `acceptMany()`, `reject()`, `update()`, `listOffset()`, `listCursor()` |
-| `createParentsService` | [`src/services/parents.service.ts`](file:///C:/Users/5kydriven/Documents/personal-projects/cpsu-scholarship-hono/src/services/parents.service.ts) | CRUD and batch persistence for application parent records. `getById()`, `create()`, `createMany()`, `update()`, `delete()`, `listOffset()`, `listCursor()` |
+| `createAddressesService` | [`src/services/addresses.service.ts`](../../../src/services/addresses.service.ts) | Application address CRUD and pagination. `getById()`, `delete()`, `create()`, `update()`, `listOffset()`, `listCursor()` |
+| `createApplicationFormsService` | [`src/services/application-forms.service.ts`](../../../src/services/application-forms.service.ts) | Immutable TES/TDP form publication, offering validation, and version lookup. `getById()`, `listByOffering()`, `create()` |
+| `createApplicationsService` | [`src/services/applications.service.ts`](../../../src/services/applications.service.ts) | Composite application creation, review transitions, approval, rejection, and pagination. `getById()`, `delete()`, `create()`, `accept()`, `acceptMany()`, `reject()`, `update()`, `listOffset()`, `listCursor()` |
+| `createParentsService` | [`src/services/parents.service.ts`](../../../src/services/parents.service.ts) | CRUD and batch persistence for application parent records. `getById()`, `create()`, `createMany()`, `update()`, `delete()`, `listOffset()`, `listCursor()` |
 ## Identity & Access
 
 | Service / Factory | File | Capability / methods |
 |---|---|---|
-| `createStaffProfilesService` | [`src/services/staff_profiles.service.ts`](file:///C:/Users/5kydriven/Documents/personal-projects/cpsu-scholarship-hono/src/services/staff_profiles.service.ts) | Staff profile CRUD and synchronized user-role management. `create()`, `getById()`, `findByUserId()`, `update()`, `delete()`, `listOffset()`, `listCursor()` |
-| `createStudentAllowlistService` | [`src/services/student_allowlist.service.ts`](file:///C:/Users/5kydriven/Documents/personal-projects/cpsu-scholarship-hono/src/services/student_allowlist.service.ts) | Student-number verification, import, registration marking, and pagination. `getById()`, `getByStudentNumber()`, `verify()`, `markRegistered()`, `importRows()`, `listOffset()`, `listCursor()` |
-| `createStudentsService` | [`src/services/students.service.ts`](file:///C:/Users/5kydriven/Documents/personal-projects/cpsu-scholarship-hono/src/services/students.service.ts) | Student lookup, profile creation/update, and cleanup helpers. `findByStudentNumber()`, `findByUserId()`, `create()`, `delete()`, `deleteUser()` |
+| `createStaffProfilesService` | [`src/services/staff_profiles.service.ts`](../../../src/services/staff_profiles.service.ts) | Staff profile CRUD and synchronized user-role management. `create()`, `getById()`, `findByUserId()`, `update()`, `delete()`, `listOffset()`, `listCursor()` |
+| `createStudentAllowlistService` | [`src/services/student_allowlist.service.ts`](../../../src/services/student_allowlist.service.ts) | Student-number verification, import, registration marking, and pagination. `getById()`, `getByStudentNumber()`, `verify()`, `markRegistered()`, `importRows()`, `listOffset()`, `listCursor()` |
+| `createStudentsService` | [`src/services/students.service.ts`](../../../src/services/students.service.ts) | Student lookup, profile creation, and cleanup helpers. `findByStudentNumber()`, `findByUserId()`, `create()`, `delete()`, `deleteUser()` |
 ## Payouts
 
 | Service / Factory | File | Capability / methods |
 |---|---|---|
-| `createPayoutsService` | [`src/services/payouts.service.ts`](file:///C:/Users/5kydriven/Documents/personal-projects/cpsu-scholarship-hono/src/services/payouts.service.ts) | Student payout listing, staff claim windows, and owner check release. `getById()`, `listMine()`, `openClaims()`, `submitCheckAndRelease()` |
+| `createPayoutsService` | [`src/services/payouts.service.ts`](../../../src/services/payouts.service.ts) | Student payout listing, staff claim windows, and owner check release. `getById()`, `listMine()`, `openClaims()`, `submitCheckAndRelease()` |
 ## Scholarship Programs
 
 | Service / Factory | File | Capability / methods |
 |---|---|---|
-| `createCoursesService` | [`src/services/courses.service.ts`](file:///C:/Users/5kydriven/Documents/personal-projects/cpsu-scholarship-hono/src/services/courses.service.ts) | Course catalog CRUD with offset and cursor pagination. `getById()`, `create()`, `update()`, `delete()`, `listOffset()`, `listCursor()` |
-| `createEligibilitySuggestionsService` | [`src/services/eligibility_suggestions.service.ts`](file:///C:/Users/5kydriven/Documents/personal-projects/cpsu-scholarship-hono/src/services/eligibility_suggestions.service.ts) | Eligibility ranking, unique run creation, and application review updates. `generate()`, `listRuns()`, `getRun()` |
-| `createProgramOfferingsService` | [`src/services/program_offerings.service.ts`](file:///C:/Users/5kydriven/Documents/personal-projects/cpsu-scholarship-hono/src/services/program_offerings.service.ts) | Offering CRUD, soft deletion, budget state, and pagination. `getById()`, `softDelete()`, `create()`, `update()`, `listOffset()`, `listCursor()` |
-| `createScholarshipProgramsService` | [`src/services/scholarship_programs.service.ts`](file:///C:/Users/5kydriven/Documents/personal-projects/cpsu-scholarship-hono/src/services/scholarship_programs.service.ts) | Scholarship program CRUD, soft archive, and pagination. `getById()`, `softDelete()`, `create()`, `update()`, `listOffset()`, `listCursor()` |
+| `createCoursesService` | [`src/services/courses.service.ts`](../../../src/services/courses.service.ts) | Course catalog CRUD with offset and cursor pagination. `getById()`, `create()`, `update()`, `delete()`, `listOffset()`, `listCursor()` |
+| `createEligibilitySuggestionsService` | [`src/services/eligibility_suggestions.service.ts`](../../../src/services/eligibility_suggestions.service.ts) | Eligibility ranking, unique run creation, and application review updates. `generate()`, `listRuns()`, `getRun()` |
+| `createProgramOfferingsService` | [`src/services/program_offerings.service.ts`](../../../src/services/program_offerings.service.ts) | Offering CRUD, soft deletion, budget state, and pagination. `getById()`, `getPublicById()`, `softDelete()`, `create()`, `update()`, `listOffset()`, `listPublicOffset()`, `listCursor()`, `listPublicCursor()` |
+| `createScholarshipProgramsService` | [`src/services/scholarship_programs.service.ts`](../../../src/services/scholarship_programs.service.ts) | Scholarship program CRUD, soft archive, and pagination. `getById()`, `softDelete()`, `create()`, `update()`, `listOffset()`, `listCursor()` |

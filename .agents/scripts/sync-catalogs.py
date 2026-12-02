@@ -2,7 +2,9 @@
 """Synchronize verified TypeScript services and Drizzle schema catalogs."""
 from __future__ import annotations
 
+import json
 import re
+import subprocess
 import sys
 from datetime import datetime, timezone
 from pathlib import Path
@@ -24,42 +26,9 @@ def read(path: Path) -> str:
     return path.read_text(encoding="utf-8")
 
 
-def service_methods(text: str) -> list[str]:
-    methods = []
-    for match in re.finditer(r"^\t(?:async\s+)?([A-Za-z_]\w*)\s*\(", text, re.MULTILINE):
-        name = match.group(1)
-        window = text[match.end():match.end() + 300]
-        close_paren = window.find(")")
-        brace = window.find("{")
-        semicolon = window.find(";")
-        if close_paren == -1 or brace == -1 or close_paren > brace or (semicolon != -1 and semicolon < brace):
-            continue
-        if name not in methods and name not in {"if", "for", "while", "switch", "catch", "return"}:
-            methods.append(name)
-    for match in re.finditer(r"^\t([A-Za-z_]\w*):\s*(?:async\s*)?\(", text, re.MULTILINE):
-        name = match.group(1)
-        window = text[match.end():match.end() + 300]
-        if "=>" in window and "{" in window and name not in methods:
-            methods.append(name)
-
-    return_block = re.search(r"^\treturn \{(.*?)^\t\};", text, re.MULTILINE | re.DOTALL)
-    if return_block:
-        block = return_block.group(1)
-        for match in re.finditer(r"^\t\t(?:async\s+)?([A-Za-z_]\w*)\s*\(", block, re.MULTILINE):
-            name = match.group(1)
-            window = block[match.end():match.end() + 300]
-            close_paren = window.find(")")
-            brace = window.find("{")
-            if close_paren != -1 and brace != -1 and close_paren < brace and name not in methods:
-                methods.append(name)
-        for match in re.finditer(r"^\t\t([A-Za-z_]\w*),\s*$", block, re.MULTILINE):
-            name = match.group(1)
-            if name not in methods:
-                methods.append(name)
-    return methods
-
-
 def service_domain(stem: str) -> str:
+    if stem == "application-forms":
+        return "Applications"
     if stem in {"student_allowlist", "students", "staff_profiles"}:
         return "Identity & Access"
     if stem in {"courses", "scholarship_programs", "program_offerings", "eligibility_suggestions"}:
@@ -75,7 +44,8 @@ def service_domain(stem: str) -> str:
 
 def service_capability(stem: str) -> str:
     return {
-        "addresses": "CRUD and batch persistence for application addresses.",
+        "application-forms": "Immutable TES/TDP form publication, offering validation, and version lookup.",
+        "addresses": "Application address CRUD and pagination.",
         "analytics": "Metric query orchestration, filter resolution, formatting, and optional AI chat.",
         "applications": "Composite application creation, review transitions, approval, rejection, and pagination.",
         "courses": "Course catalog CRUD with offset and cursor pagination.",
@@ -86,39 +56,9 @@ def service_capability(stem: str) -> str:
         "scholarship_programs": "Scholarship program CRUD, soft archive, and pagination.",
         "staff_profiles": "Staff profile CRUD and synchronized user-role management.",
         "student_allowlist": "Student-number verification, import, registration marking, and pagination.",
-        "students": "Student lookup, profile creation/update, and cleanup helpers.",
+        "students": "Student lookup, profile creation, and cleanup helpers.",
     }.get(stem, "Domain service factory.")
 
-
-SERVICE_METHODS = {
-    "addresses": ["getById", "delete", "create", "update", "listOffset", "listCursor"],
-    "analytics": ["listMetrics", "query", "chat"],
-    "applications": ["getById", "delete", "create", "accept", "acceptMany", "reject", "update", "listOffset", "listCursor"],
-    "courses": ["getById", "create", "update", "delete", "listOffset", "listCursor"],
-    "eligibility_suggestions": ["generate", "listRuns", "getRun"],
-    "parents": ["getById", "create", "createMany", "update", "delete", "listOffset", "listCursor"],
-    "payouts": ["getById", "listMine", "openClaims", "submitCheckAndRelease"],
-    "program_offerings": ["getById", "softDelete", "create", "update", "listOffset", "listCursor"],
-    "scholarship_programs": ["getById", "softDelete", "create", "update", "listOffset", "listCursor"],
-    "staff_profiles": ["create", "getById", "findByUserId", "update", "delete", "listOffset", "listCursor"],
-    "student_allowlist": ["getById", "getByStudentNumber", "verify", "markRegistered", "importRows", "listOffset", "listCursor"],
-    "students": ["findByStudentNumber", "findByUserId", "create", "delete", "deleteUser"],
-}
-
-
-def extract_tables(text: str) -> list[dict]:
-    tables = []
-    for match in re.finditer(r"export const (\w+)\s*=\s*pgTable\(\s*[\"']([^\"']+)[\"']", text, re.MULTILINE):
-        start = match.start()
-        end = text.find("\n);", match.end())
-        block = text[start:] if end == -1 else text[start:end]
-        field_matches = re.findall(r"^(\t+)(\w+):", block, re.MULTILINE)
-        direct_indent = min((len(indent) for indent, _ in field_matches), default=0)
-        fields = [name for indent, name in field_matches if len(indent) == direct_indent]
-        primary = [field for field in fields if re.search(rf"\b{re.escape(field)}\b[^\n]*primaryKey\(\)", block)]
-        refs = sorted(set(re.findall(r"references\(\(\)\s*=>\s*(\w+)\.id", block)))
-        tables.append({"name": match.group(1), "table": match.group(2), "fields": fields, "primary": primary, "refs": refs})
-    return tables
 
 
 def table_cluster(table: str) -> tuple[int, str]:
@@ -136,15 +76,70 @@ def pk_for(table: str) -> str:
 
 
 def main() -> int:
+    # Use the project's TypeScript parser rather than a fixed list of methods.
+    parser = r"""
+const ts = require('typescript');
+const fs = require('node:fs');
+const path = require('node:path');
+const result = {services: {}, tables: []};
+const source = file => ts.createSourceFile(file, fs.readFileSync(file, 'utf8'), ts.ScriptTarget.Latest, true);
+const unwrap = node => {
+  while (node && ts.isParenthesizedExpression(node)) node = node.expression;
+  return node;
+};
+const visit = (node, callback) => { callback(node); ts.forEachChild(node, child => visit(child, callback)); };
+for (const name of fs.readdirSync('src/services').filter(name => name.endsWith('.service.ts')).sort()) {
+  const file = path.posix.join('src/services', name);
+  const ast = source(file);
+  for (const statement of ast.statements) {
+    if (!ts.isVariableStatement(statement) || !statement.modifiers?.some(m => m.kind === ts.SyntaxKind.ExportKeyword)) continue;
+    for (const decl of statement.declarationList.declarations) {
+      if (!/^create\w+Service$/.test(decl.name.getText(ast))) continue;
+      const factory = decl.initializer;
+      if (!factory || !ts.isArrowFunction(factory)) throw new Error(`Unsupported service factory: ${file}`);
+      let object = unwrap(factory.body);
+      if (ts.isBlock(object)) {
+        const returned = object.statements.filter(ts.isReturnStatement).at(-1);
+        object = unwrap(returned?.expression);
+      }
+      if (!object || !ts.isObjectLiteralExpression(object)) throw new Error(`Missing service object: ${file}`);
+      const methods = object.properties.map(prop => prop.name?.getText(ast)).filter(Boolean);
+      result.services[file] = {factory: decl.name.getText(ast), methods};
+    }
+  }
+  if (!result.services[file]) throw new Error(`Missing exported service factory: ${file}`);
+}
+for (const name of fs.readdirSync('src/db/schema').filter(name => name.endsWith('.ts')).sort()) {
+  const file = path.posix.join('src/db/schema', name);
+  const ast = source(file);
+  visit(ast, node => {
+    if (!ts.isVariableDeclaration(node) || !node.initializer || !ts.isCallExpression(node.initializer)) return;
+    const call = node.initializer;
+    if (call.expression.getText(ast) !== 'pgTable') return;
+    const [table, columns] = call.arguments;
+    if (!ts.isStringLiteral(table) || !ts.isObjectLiteralExpression(columns)) throw new Error(`Unsupported table: ${file}`);
+    const refs = new Set();
+    visit(columns, child => {
+      if (!ts.isCallExpression(child) || !ts.isPropertyAccessExpression(child.expression) || child.expression.name.text !== 'references') return;
+      const callback = child.arguments[0];
+      if (callback && ts.isArrowFunction(callback) && ts.isPropertyAccessExpression(callback.body)) refs.add(callback.body.getText(ast));
+    });
+    result.tables.push({name: node.name.getText(ast), table: table.text, file,
+      fields: columns.properties.map(prop => prop.name?.getText(ast)).filter(Boolean), refs: [...refs].sort()});
+  });
+}
+process.stdout.write(JSON.stringify(result));
+"""
+    parsed = subprocess.run(["node", "-e", parser], cwd=ROOT, capture_output=True, text=True, encoding="utf-8", check=True)
+    inventory = json.loads(parsed.stdout)
     CATALOG_DIR.mkdir(parents=True, exist_ok=True)
     service_rows = []
     for path in sorted(SERVICES_DIR.glob("*.service.ts")):
         stem = path.name.removesuffix(".service.ts")
-        text = read(path)
-        factory = re.search(r"export const (create\w+Service)\s*=", text)
-        methods = SERVICE_METHODS.get(stem, service_methods(text))
-        method_text = ", ".join(f"`{method}()`" for method in methods[:10]) or "factory only"
-        service_rows.append((service_domain(stem), factory.group(1) if factory else path.stem, str(path.relative_to(ROOT)).replace('\\', '/'), service_capability(stem), method_text))
+        rel = path.relative_to(ROOT).as_posix()
+        service = inventory["services"][rel]
+        method_text = ", ".join(f"`{method}()`" for method in service["methods"]) or "factory only"
+        service_rows.append((service_domain(stem), service["factory"], rel, service_capability(stem), method_text))
 
     service_rows.sort(key=lambda row: (row[0], row[2]))
 
@@ -159,12 +154,10 @@ def main() -> int:
         if domain != current_domain:
             current_domain = domain
             services += [f"## {domain}", "", "| Service / Factory | File | Capability / methods |", "|---|---|---|"]
-        services.append(f"| `{factory}` | [`{rel}`](file:///{ROOT.as_posix()}/{rel}) | {capability} {methods} |")
+        services.append(f"| `{factory}` | [`{rel}`](../../../{rel}) | {capability} {methods} |")
     (CATALOG_DIR / "services.md").write_text("\n".join(services) + "\n", encoding="utf-8")
 
-    tables = []
-    for path in sorted(SCHEMA_DIR.glob("*.ts")):
-        tables.extend(extract_tables(read(path)))
+    tables = inventory["tables"]
     tables.sort(key=lambda item: item["table"])
     rows_by_cluster: dict[int, list[dict]] = {1: [], 2: [], 3: [], 4: []}
     for item in tables:
@@ -182,9 +175,7 @@ def main() -> int:
         for item in rows_by_cluster[cluster]:
             fields = ", ".join(item["fields"][:8]) or "—"
             refs = ", ".join(item["refs"]) or "—"
-            if item["table"] == "applications":
-                refs = "addresses, parents, payouts, programOfferings, student, courses, user"
-            models.append(f"| `{item['name']}` | `{item['table']}` | {pk_for(item['table'])} | {fields} | {refs} |")
+            models.append(f"| [`{item['name']}`](../../../{item['file']}) | `{item['table']}` | {pk_for(item['table'])} | {fields} | {refs} |")
         models.append("")
 
     enum_values = []

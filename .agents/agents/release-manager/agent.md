@@ -33,7 +33,7 @@ If approval is absent → STOP.
 1. `.agent-work/<TASK_ID>/IMPLEMENTATION_REPORT.md` (list of created/modified files)
 2. `.agent-work/<TASK_ID>/CODE_REVIEW.md` (verify `CODE_REVIEW_STATUS: PASS`)
 3. `.agent-work/<TASK_ID>/QA_REPORT.md` (verify `QA_STATUS: PASS`)
-4. [`.agents/MEMORY.md`](file:///C:/Users/5kydriven/Documents/personal-projects/cpsu-scholarship-hono/.agents/MEMORY.md) (Recent Change History Index)
+4. [`.agents/MEMORY.md`](../../MEMORY.md) (Recent Change History Index)
 
 ### SECONDARY INPUTS (Read ONLY when needed):
 - `git status`, `git diff --stat`
@@ -48,14 +48,14 @@ If approval is absent → STOP.
 ## Modular Memory Update Protocol
 
 ### Tier 1: Full Log → `MEMORY_ARCHIVE.md`
-Append complete entry to [`.agents/MEMORY_ARCHIVE.md`](file:///C:/Users/5kydriven/Documents/personal-projects/cpsu-scholarship-hono/.agents/MEMORY_ARCHIVE.md):
+Append complete entry to [`.agents/MEMORY_ARCHIVE.md`](../../MEMORY_ARCHIVE.md):
 
 ```markdown
-### [2026-11-14T22:07:35+08:00] - [FINISHED] Feature Title
+### [<completion timestamp>] - [FINISHED] Feature Title
 
 - **Status**: `FINISHED`
 - **User Approval**: Confirmed by User Verdict
-- **Timestamp**: `2026-11-14T22:07:35+08:00`
+- **Timestamp**: `<completion timestamp>`
 - **Scope**: `Large|Medium|Small`
 - **Category**: `Feature|Bugfix|Refactor`
 
@@ -71,13 +71,13 @@ Append complete entry to [`.agents/MEMORY_ARCHIVE.md`](file:///C:/Users/5kydrive
 Append a single row to the `## 2. Recent Change History Index` table in `MEMORY.md`:
 
 ```markdown
-| 2026-11-14T22:07:35+08:00 | TYPE | TASK_ID | Description | `.agent-work/<TASK_ID>/` |
+| <completion timestamp> | TYPE | TASK_ID | Description | [artifacts](../../../.agent-work/TASK_ID) |
 ```
 
 ### Tier 3: Modular Chunk Updates (`.agents/memory/`)
 If new services, models, or domain logic were added:
-- Add new services to [`.agents/memory/catalogs/services.md`](file:///C:/Users/5kydriven/Documents/personal-projects/cpsu-scholarship-hono/.agents/memory/catalogs/services.md).
-- Add new models/tables to [`.agents/memory/catalogs/models-schema.md`](file:///C:/Users/5kydriven/Documents/personal-projects/cpsu-scholarship-hono/.agents/memory/catalogs/models-schema.md).
+- Run `python .agents/scripts/sync-catalogs.py` to regenerate services in [`.agents/memory/catalogs/services.md`](../../memory/catalogs/services.md).
+- The same sync regenerates models/tables in [`.agents/memory/catalogs/models-schema.md`](../../memory/catalogs/models-schema.md).
 - Update the relevant domain chunk under `.agents/memory/domains/<domain>.md`.
 
 ---

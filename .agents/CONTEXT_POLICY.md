@@ -26,12 +26,12 @@ To prevent global memory bloat while maintaining persistent architecture knowled
 
 | Memory Tier | Location | Scope & Purpose | Access Policy |
 | :--- | :--- | :--- | :--- |
-| **Master Router** | [`.agents/memory/INDEX.md`](file:///C:/Users/5kydriven/Documents/personal-projects/cpsu-scholarship-hono/.agents/memory/INDEX.md) (or [`.agents/MEMORY.md`](file:///C:/Users/5kydriven/Documents/personal-projects/cpsu-scholarship-hono/.agents/MEMORY.md)) | Master table of contents, grep tag matrix, domain pointers. | Loaded first (~150 tokens) to determine which chunk to read. |
-| **System Invariants** | [`.agents/memory/conventions.md`](file:///C:/Users/5kydriven/Documents/personal-projects/cpsu-scholarship-hono/.agents/memory/conventions.md) | Architectural rules, primary keys, precision, multi-tenancy, auth. | Read by Architect / Reviewer / Implementer across all tasks. |
+| **Master Router** | [`.agents/memory/INDEX.md`](memory/INDEX.md) (or [`.agents/MEMORY.md`](MEMORY.md)) | Master table of contents, grep tag matrix, domain pointers. | Loaded first (~150 tokens) to determine which chunk to read. |
+| **System Invariants** | [`.agents/memory/conventions.md`](memory/conventions.md) | Architectural rules, primary keys, precision, multi-tenancy, auth. | Read by Architect / Reviewer / Implementer across all tasks. |
 | **Domain Memory Chunks** | `.agents/memory/domains/<domain>.md` | Subsystem architecture per functional domain. | Read **only** when active task touches that specific domain. |
 | **Catalog Chunks** | `.agents/memory/catalogs/<catalog>.md` | Quick lookup for Services and Database Schemas. | Read on demand for method signatures and schema definitions. |
 | **Task Memory** | `.agent-work/<TASK_ID>/` | Ephemeral task context, task packets, plans, review findings, QA matrices. | Owned by active feature pipeline. Read only by agents involved in `<TASK_ID>`. |
-| **History Archive** | [`.agents/MEMORY_ARCHIVE.md`](file:///C:/Users/5kydriven/Documents/personal-projects/cpsu-scholarship-hono/.agents/MEMORY_ARCHIVE.md) | Full-fidelity change history and completed feature logs. | Appended by Release Manager upon user approval. Never auto-loaded during active development. |
+| **History Archive** | [`.agents/MEMORY_ARCHIVE.md`](MEMORY_ARCHIVE.md) | Full-fidelity change history and completed feature logs. | Appended by Release Manager upon user approval. Never auto-loaded during active development. |
 
 ---
 
@@ -40,31 +40,40 @@ To prevent global memory bloat while maintaining persistent architecture knowled
 Every agent operates within defined context boundaries:
 
 ### Agent 0: Task Context Builder
-* **ALWAYS READ**: User prompt, [`.agents/memory/INDEX.md`](file:///C:/Users/5kydriven/Documents/personal-projects/cpsu-scholarship-hono/.agents/memory/INDEX.md), [`.agents/memory/conventions.md`](file:///C:/Users/5kydriven/Documents/personal-projects/cpsu-scholarship-hono/.agents/memory/conventions.md).
+* **ALWAYS READ**: User prompt, [`.agents/memory/INDEX.md`](memory/INDEX.md), [`.agents/memory/conventions.md`](memory/conventions.md).
 * **READ WHEN NEEDED**: Relevant domain chunk under `.agents/memory/domains/*.md` if clarifying task scope.
 * **DO NOT READ**: Full memory directory, testing rules, release workflows, full service files.
 
 ### Agent 1: Software Architect
-* **ALWAYS READ**: `TASK_CONTEXT.md` / `TASK_PACKET.md`, target domain chunk under `.agents/memory/domains/*.md`, [`.agents/memory/conventions.md`](file:///C:/Users/5kydriven/Documents/personal-projects/cpsu-scholarship-hono/.agents/memory/conventions.md).
-* **READ WHEN NEEDED**: [`.agents/memory/catalogs/services.md`](file:///C:/Users/5kydriven/Documents/personal-projects/cpsu-scholarship-hono/.agents/memory/catalogs/services.md), [`.agents/memory/catalogs/models-schema.md`](file:///C:/Users/5kydriven/Documents/personal-projects/cpsu-scholarship-hono/.agents/memory/catalogs/models-schema.md), sibling classes for pattern matching.
+* **ALWAYS READ**: `TASK_CONTEXT.md` / `TASK_PACKET.md`, target domain chunk under `.agents/memory/domains/*.md`, [`.agents/memory/conventions.md`](memory/conventions.md).
+* **READ WHEN NEEDED**: [`.agents/memory/catalogs/services.md`](memory/catalogs/services.md), [`.agents/memory/catalogs/models-schema.md`](memory/catalogs/models-schema.md), sibling classes for pattern matching.
 * **DO NOT READ**: `MEMORY_ARCHIVE.md`, unrelated domain chunks, QA/Release workflows.
 
 ### Agent 2: Implementation Engineer
 * **ALWAYS READ**: `TASK_PACKET.md`, `ARCHITECTURE_PLAN.md`, `IMPLEMENTATION_TASKS.md`, `ACCEPTANCE_CRITERIA.md`.
-* **READ WHEN NEEDED**: Exact files to modify, sibling classes, [`.agents/memory/catalogs/services.md`](file:///C:/Users/5kydriven/Documents/personal-projects/cpsu-scholarship-hono/.agents/memory/catalogs/services.md) for utility lookup.
+* **READ WHEN NEEDED**: Exact files to modify, sibling classes, [`.agents/memory/catalogs/services.md`](memory/catalogs/services.md) for utility lookup.
 * **DO NOT READ**: `TASK_CONTEXT.md` (distilled in plan), unrelated domain chunks, full memory tree.
 
 ### Agent 3: Code Reviewer (Diff-Centric)
 * **ALWAYS READ**: `git diff`, `ACCEPTANCE_CRITERIA.md`, `ARCHITECTURE_PLAN.md` (§Security & §Reused Components).
-* **READ WHEN NEEDED**: [`.agents/memory/conventions.md`](file:///C:/Users/5kydriven/Documents/personal-projects/cpsu-scholarship-hono/.agents/memory/conventions.md), immediate sibling lines of changed files.
+* **READ WHEN NEEDED**: [`.agents/memory/conventions.md`](memory/conventions.md), immediate sibling lines of changed files.
 * **DO NOT READ**: `TASK_CONTEXT.md`, `REQUIREMENT.md`, `QA_CRITERIA.md`, `IMPLEMENTATION_PLAN.md`, domain chunks.
 
 ### Agent 4: QA Validator
-* **ALWAYS READ**: `ACCEPTANCE_CRITERIA.md`, `QA_CRITERIA.md`, `CODE_REVIEW.md` (findings summary), `git diff`.
+* **ALWAYS READ**: `ACCEPTANCE_CRITERIA.md`, `QA_CRITERIA.md`, `CODE_REVIEW.md` (findings summary, when review ran), `git diff`.
 * **READ WHEN NEEDED**: Test files, relevant model factories/seeders.
 * **DO NOT READ**: Full architecture discussions, `TASK_CONTEXT.md`, memory chunks, unit tests of untouched domains.
 
 ### Agent 5: Release Manager
-* **ALWAYS READ**: `IMPLEMENTATION_REPORT.md` (file list), `CODE_REVIEW.md` (verdict), `QA_REPORT.md` (verdict), [`.agents/MEMORY.md`](file:///C:/Users/5kydriven/Documents/personal-projects/cpsu-scholarship-hono/.agents/MEMORY.md) (recent change index).
+* **ALWAYS READ**: `IMPLEMENTATION_REPORT.md` (file list), `CODE_REVIEW.md` (verdict), `QA_REPORT.md` (verdict), [`.agents/MEMORY.md`](MEMORY.md) (recent change index).
 * **READ WHEN NEEDED**: `git status`, `git diff --stat`.
 * **DO NOT READ**: Full architecture documents, test plans, detailed review discussions.
+
+
+## 4. Context limits and evidence
+- Initial memory load: at most 200 estimated tokens for INDEX.md and about 300 for conventions.
+- Task-specific memory: at most 2,000 tokens per worker, including at most two domain chunks and selected catalog rows. Narrow to sections before exceeding that limit.
+- Source excerpts and task artifacts: at most 8,000 tokens per handoff. Pass paths, symbols, verified decisions, and unresolved risks; expand only for a concrete evidence gap and record the reason.
+- Follow AGENTS.md graph-first discovery: confirm the project/generation, search symbols, trace relevant calls, read exact snippets, and check every evidence path. Read stale or missed source directly.
+- QA loads acceptance criteria, changed code, relevant tests, and review findings only when review was run. SMALL uses scope and implementation plan when architecture was skipped.
+- Limits are orchestration rules, not tokenizer or authorization enforcement by the helper scripts.

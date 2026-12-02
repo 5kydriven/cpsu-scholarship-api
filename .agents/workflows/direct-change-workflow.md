@@ -101,3 +101,7 @@ Before creating task artifacts or editing production code:
 - If the task expands beyond the original bounded scope, stop and recommend switching to `multiple agents`.
 - If a production incident or urgent regression appears, stop and recommend switching to `hotfix`.
 - The user chooses the workflow; the assistant recommends but does not silently choose.
+
+
+## Project state contract
+Record `workflow_type: DIRECT_CHANGE` in STATE.json after initialization; the current helper defaults to FEATURE for non-hotfix task IDs. Use IMPLEMENTATION_PLAN.md as the plan for this path. Limit remediation to three attempts before human escalation.
