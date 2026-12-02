@@ -20,6 +20,7 @@ import { filesRoute } from './modules/files/files.route';
 import { payoutsRoute } from './modules/payouts/payouts.route';
 import { analyticsRoute } from './modules/analytics/analytics.route';
 import { applicationFormsRoute } from './modules/application_forms/application_forms.route';
+import { scholarshipTrackingRoute } from './modules/scholarship_tracking/scholarship_tracking.route';
 
 const app = new OpenAPIHono<AppEnv>();
 
@@ -80,5 +81,6 @@ app.route('/api/v1/parents', parentsRoute);
 app.route('/api/v1/addresses', addressesRoute);
 app.route('/api/v1/files', filesRoute);
 app.route('/api/v1/analytics', analyticsRoute);
+app.route('/api/v1/scholarship-tracking', scholarshipTrackingRoute);
 
 export default app;
