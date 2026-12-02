@@ -29,7 +29,7 @@ Before writing any code, enforce this check:
 ## Context Boundary & Required Inputs
 
 - **Primary Inputs**: `.agent-work/<TASK_ID>/ARCHITECTURE_PLAN.md`, `IMPLEMENTATION_TASKS.md`, `ACCEPTANCE_CRITERIA.md`.
-- **Targeted Memory Reads**: Read [`.agents/memory/catalogs/services.md`](file:///C:/Users/5kydriven/Documents/personal-projects/cpsu-scholarship-hono/.agents/memory/catalogs/services.md) ONLY when looking up reusable utility methods referenced in the architecture plan.
+- **Targeted Memory Reads**: Read [`.agents/memory/catalogs/services.md`](../../memory/catalogs/services.md) ONLY when looking up reusable utility methods referenced in the architecture plan.
 - **Do NOT Read**: Full memory directory, `TASK_CONTEXT.md` (distilled in plan), unrelated module code.
 
 If required artifacts are missing → STOP: `IMPLEMENTATION BLOCKED: Approved architecture artifacts missing.`
@@ -71,7 +71,7 @@ Do not introduce unrequested abstractions, extra libraries, or unused methods.
 
 
 ### Rule 6 — Data Integrity & Transactions
-Enforce transactions (`Use Drizzle db.transaction for multi-table state changes; keep transaction boundaries in repositories and rely on database unique/foreign-key constraints for integrity.`), unique constraints, foreign keys, state transitions, and concurrency safety.
+Enforce transactions (`Repositories own Drizzle db.transaction and row locks for atomic domain mutations; composite application creation also uses compensating deletion.`), unique constraints, foreign keys, state transitions, and concurrency safety.
 
 ---
 

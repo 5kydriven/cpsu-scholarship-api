@@ -155,7 +155,7 @@ All agents read and update the machine-readable task state file:
 
 ### Step 5: Node 4 — QA Validator
 1. **Context Policy**: Read `ACCEPTANCE_CRITERIA.md`, `QA_CRITERIA.md`, `CODE_REVIEW.md` (findings only), `git diff`.
-2. **Action**: Validate requirements using FIRST assertion matrix, verify tenancy isolation, produce step-by-step Manual Verification Guide.
+2. **Action**: Validate requirements using FIRST assertion matrix, verify role and resource ownership boundaries, produce step-by-step Manual Verification Guide.
 3. **Output**: `QA_REPORT.md` (`QA_STATUS: PASS | FAIL`).
 4. **Deterministic Gate**:
    ```bash
@@ -188,3 +188,10 @@ All agents read and update the machine-readable task state file:
    ```bash
    python3 .agents/scripts/manage-state.py --action=transition --task=<TASK_ID> --to=completed --status=COMPLETED
    ```
+
+
+## Project execution contract
+- Before task artifacts, obtain the user selection of `hotfix`, `multiple agents`, or `direct change`; reuse an explicit selection or authorization to choose. Record `workflow_type: FEATURE` for this workflow.
+- SMALL skips architecture and review artifacts; use TASK_CONTEXT.md, IMPLEMENTATION_PLAN.md, ACCEPTANCE_CRITERIA.md, and QA_CRITERIA.md. MEDIUM and LARGE both run QA.
+- Every automated review or QA failure consumes a remediation attempt. Allow at most three attempts; escalate a further failure. The current state helper enforces the review counter only; the orchestrator must enforce the QA limit and human gates.
+- Use `python` on this Windows host (`python3` is an alternate launcher). The state helper records transitions; verify approval checkpoints before issuing them.

@@ -30,7 +30,7 @@ Before testing any feature, enforce this check:
 ### PRIMARY INPUTS (Always Read):
 1. `.agent-work/<TASK_ID>/ACCEPTANCE_CRITERIA.md` (pass/fail functional criteria)
 2. `.agent-work/<TASK_ID>/QA_CRITERIA.md` (adversarial risk criteria)
-3. `.agent-work/<TASK_ID>/CODE_REVIEW.md` (findings & review status)
+3. `.agent-work/<TASK_ID>/CODE_REVIEW.md` (findings & review status; only when review is part of the selected path)
 4. `git diff` (changed code surface)
 
 ### SECONDARY INPUTS (Read ONLY when needed):

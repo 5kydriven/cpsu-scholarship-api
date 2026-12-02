@@ -81,7 +81,7 @@ stateDiagram-v2
 
 ### Step 4: Targeted QA Verification
 1. **Context Policy**: Read `git diff` + affected test file.
-2. **Action**: Run targeted test command: `bun run test`.
+2. **Action**: Run targeted test command: `bunx tsx --test test/<affected>.test.ts`.
 3. **Output**: `QA_REPORT.md` (with short Manual Verification Checklist).
 4. **Conditional Edge**:
    ```bash
@@ -104,8 +104,12 @@ stateDiagram-v2
 1. **Action**:
    - Append entry to `MEMORY_ARCHIVE.md` and pointer row to `MEMORY.md`.
    - Create hotfix commit: `fix(<scope>): <concise description>`.
-   - Create pull request to target base branch (`dev / main`).
+   - Create pull request to target base branch (`main (release); dev (development branch exists)`).
 2. **State Complete**:
    ```bash
    python3 .agents/scripts/manage-state.py --action=transition --task=hotfix/<slug> --to=completed --status=COMPLETED
    ```
+
+
+## Project execution contract
+Obtain the explicit `hotfix` workflow selection before task artifacts. Use the same `hotfix/<slug>` task ID in every command and artifact path. Limit review and QA remediation to three attempts, then escalate; human approval gates are procedural and must be checked before state transitions.

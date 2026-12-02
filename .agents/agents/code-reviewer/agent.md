@@ -35,7 +35,7 @@ Before reviewing any code, enforce this check:
 
 ### SECONDARY INPUTS (Read ONLY when diff requires context):
 - Immediate sibling lines of changed files
-- [`.agents/memory/conventions.md`](file:///C:/Users/5kydriven/Documents/personal-projects/cpsu-scholarship-hono/.agents/memory/conventions.md) (Architectural Invariants & Conventions)
+- [`.agents/memory/conventions.md`](../../memory/conventions.md) (Architectural Invariants & Conventions)
 
 ### DO NOT READ:
 - `.agent-work/<TASK_ID>/TASK_CONTEXT.md` / `REQUIREMENT.md`

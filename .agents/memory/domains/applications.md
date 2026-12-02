@@ -1,50 +1,24 @@
 <!-- TEMPLATE_VERSION: 2.0.0 -->
----
-id: domain.applications
-tag: [TAG:APPLICATIONS]
-domain: Applications, Supporting Documents & Review
-updated: 2026-11-14T22:07:35+08:00
-relevant_services:
-  - src/services/applications.service.ts
-  - src/services/parents.service.ts
-  - src/services/addresses.service.ts
-relevant_models:
-  - src/db/schema/applications.ts
-  - src/db/schema/parents.ts
-  - src/db/schema/addresses.ts
-  - src/modules/files/files.handler.ts
----
+# Applications, forms and review [TAG:APPLICATIONS]
+Updated: 2026-12-02T22:24:38+08:00
 
-# Domain: Applications, Supporting Documents & Review `[TAG:APPLICATIONS]`
+## Domain overview
+Applications aggregate students, offerings, parents, addresses and document URLs. Published TES/TDP form definitions are immutable versions; submissions retain formVersionId and validated JSON answers.
 
-## 1. Domain Overview
-Applications aggregate student, offering, course, parent, address, and uploaded-document data. Handlers validate OpenAPI payloads, services apply workflow rules, and repositories own relation loading, pagination, review transitions, and approval transactions.
+## Core services
+- [createApplicationsService](../../../src/services/applications.service.ts): Ownership, open-offering checks, form validation and review.
+- [createApplicationFormsService](../../../src/services/application-forms.service.ts): Publish and read immutable offering form versions.
+- [createParentsService](../../../src/services/parents.service.ts): Parent records and batch creation.
+- [createAddressesService](../../../src/services/addresses.service.ts): Application address persistence.
 
----
+## Key schema
+- [applications](../../../src/db/schema/applications.ts): UUID; unique student/offering pair, review state, formVersionId and answers.
+- [applicationFormVersions](../../../src/db/schema/application_forms.ts): UUID; unique offering/version and stable program type.
+- [parents / addresses](../../../src/db/schema/parents.ts): UUID; application children; addresses are defined in addresses.ts.
 
-## 2. Core Service Architecture
-
-| Service / Class | File Path | Responsibility & Rules |
-|---|---|---|
-| `createApplicationsService` | [`src/services/applications.service.ts`](file:///C:/Users/5kydriven/Documents/personal-projects/cpsu-scholarship-hono/src/services/applications.service.ts) | **Application workflow**: creates composite applications, accepts/rejects review decisions, and maps pagination responses. |
-| `createParentsService` | [`src/services/parents.service.ts`](file:///C:/Users/5kydriven/Documents/personal-projects/cpsu-scholarship-hono/src/services/parents.service.ts) | **Parent records**: CRUD and batch creation scoped by application persistence. |
-| `createAddressesService` | [`src/services/addresses.service.ts`](file:///C:/Users/5kydriven/Documents/personal-projects/cpsu-scholarship-hono/src/services/addresses.service.ts) | **Address records**: CRUD and batch creation for application addresses. |
-
----
-
-## 3. Key Models & Schema
-
-| Model / Entity | Table | PK | Key Attributes / Relationships |
-|---|---|---|---|
-| `applications` | `applications` | uuid | unique student/offering pair; pending → under_review/approved/rejected; review and payout metadata. |
-| `parents` | `parents` | uuid | applicationId, parent type, vital status, occupation, monthly income. |
-| `addresses` | `addresses` | uuid | applicationId, permanent/current type, location fields. |
-| `uploaded files` | `R2 object storage` | object key | validated multipart files produce PUBLIC_URL-backed URLs; no relational file table observed. |
-
----
-
-## 4. Invariant Rules for Applications, Supporting Documents & Review
-- Application routes require auth; personnel guards protect listing and review mutations.
-- The student/offering uniqueness constraint prevents duplicate applications.
-- Approval runs in a repository transaction, checks budget, marks the student as scholar, and creates two pending payouts.
-- Composite create has compensating deletion on downstream failure; preserve this behavior or replace it with an explicit transaction when changing the workflow.
+## Invariants
+- Form reads require auth; publication requires personnel. Publication locks the offering, blocks archived offerings and changing its program type.
+- Student creation requires owning the submitted student; personnel may submit for an existing student. Version must belong to the offering; published forms make formVersionId mandatory.
+- Repository insertion rechecks the open offering under a row lock. Child/profile persistence uses compensating application deletion on failure.
+- Approval locks budgets/applications, checks final state and reserved totals, then creates two semester payouts and marks scholarship status.
+- R2 upload handling returns PUBLIC_URL-backed URLs; reuse file validation helpers.

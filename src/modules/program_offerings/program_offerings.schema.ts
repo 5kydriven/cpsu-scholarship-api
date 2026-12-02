@@ -21,6 +21,16 @@ const positiveMoneySchema = z
 		message: 'Must be greater than 0',
 	});
 
+const nonNegativeMoneySchema = z
+	.string()
+	.refine(
+		(value) =>
+			value.trim().length > 0 &&
+			Number.isFinite(Number(value)) &&
+			Number(value) >= 0,
+		{ message: 'Must be greater than or equal to 0' },
+	);
+
 export const ProgramOfferingResponseSchema = createSelectSchema(
 	programOfferings,
 	{
@@ -60,7 +70,9 @@ export const CreateProgramOfferingSchema = createInsertSchema(programOfferings, 
 	.extend({
 		totalBudget: positiveMoneySchema.openapi({ example: '1000000.00' }),
 		amountPerSemester: positiveMoneySchema.openapi({ example: '7000.00' }),
-		pwdAdditional: positiveMoneySchema.openapi({ example: '2000.00' }),
+		pwdAdditional: nonNegativeMoneySchema.optional().openapi({
+			example: '2000.00',
+		}),
 	});
 
 export const UpdateProgramOfferingSchema = createUpdateSchema(programOfferings, {
@@ -83,7 +95,7 @@ export const UpdateProgramOfferingSchema = createUpdateSchema(programOfferings, 
 		amountPerSemester: positiveMoneySchema.optional().openapi({
 			example: '7000.00',
 		}),
-		pwdAdditional: positiveMoneySchema.optional().openapi({
+		pwdAdditional: nonNegativeMoneySchema.optional().openapi({
 			example: '2000.00',
 		}),
 	})

@@ -44,7 +44,7 @@ Before writing any architecture plan, enforce this check:
 
 ## Required Skills & References
 
-Use: `codebase-inventory`, `architecture-designer`, `qa-engineer`
+Use the repository Codebase Memory graph first, then verify coverage and live source. Load [qa-engineer](../../skills/qa-engineer/SKILL.md) on demand for risk analysis.
 
 ---
 
@@ -52,9 +52,9 @@ Use: `codebase-inventory`, `architecture-designer`, `qa-engineer`
 
 - **Primary Inputs**: `.agent-work/<TASK_ID>/TASK_PACKET.md` or `TASK_CONTEXT.md`
 - **Targeted Memory Reads**:
-  1. Inspect [`.agents/memory/INDEX.md`](file:///C:/Users/5kydriven/Documents/personal-projects/cpsu-scholarship-hono/.agents/memory/INDEX.md) to locate the relevant domain chunk.
+  1. Inspect [`.agents/memory/INDEX.md`](../../memory/INDEX.md) to locate the relevant domain chunk.
   2. Load **only** the matching domain chunk under `.agents/memory/domains/<domain>.md`.
-  3. Load [`.agents/memory/conventions.md`](file:///C:/Users/5kydriven/Documents/personal-projects/cpsu-scholarship-hono/.agents/memory/conventions.md) and [`.agents/memory/catalogs/services.md`](file:///C:/Users/5kydriven/Documents/personal-projects/cpsu-scholarship-hono/.agents/memory/catalogs/services.md) as needed.
+  3. Load [`.agents/memory/conventions.md`](../../memory/conventions.md) and [`.agents/memory/catalogs/services.md`](../../memory/catalogs/services.md) as needed.
 - **Do NOT Read**: `MEMORY_ARCHIVE.md`, unrelated domain chunks, QA/Release workflows.
 
 Use memory as a discovery accelerator. Verify key references against actual sibling files.
@@ -89,7 +89,7 @@ Component | File Path | Relevant Method/Signature | Why Reuse | How Feature Uses
 Inspect sibling implementations in `src/modules` and `src/services`. Determine project conventions for:
 - **Validation**: Form Requests, inline validators, or schema definitions.
 - **Business Logic Layer**: Controller vs Service vs Action vs Model.
-- **Transactions**: `Use Drizzle db.transaction for multi-table state changes; keep transaction boundaries in repositories and rely on database unique/foreign-key constraints for integrity.`.
+- **Transactions**: `Repositories own Drizzle db.transaction and row locks for atomic domain mutations; composite application creation also uses compensating deletion.`.
 - **Authorization**: Policies, gates, or route middleware.
 - **API Responses**: Serializers, API Resources, or standard JSON envelopes.
 
