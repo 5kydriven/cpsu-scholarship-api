@@ -8,6 +8,7 @@ export * from './parents';
 export * from './payouts';
 export * from './program_offerings';
 export * from './scholarship_program';
+export * from './scholarship_tracking';
 export * from './staff_profiles';
 export * from './student';
 export * from './student_allowlist';

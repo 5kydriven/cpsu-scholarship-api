@@ -1,6 +1,6 @@
-# Frontend handoff: TES/TDP applications and eligibility
+# Frontend handoff: TES/TDP applications, eligibility, and scholarship tracking
 
-This document describes the implemented API contract for the frontend developer or implementing agent. The backend now supports separate TES/TDP form definitions, immutable published versions, structured answers, and category-based eligibility ranking. The frontend and admin form editor still need implementation.
+This document describes the implemented API contract for the frontend developer or implementing agent. The backend supports separate TES/TDP form definitions, immutable published versions, structured answers, category-based eligibility ranking, and dedicated batch-level Scholarship Tracking. The frontend pages and admin form editor still need implementation.
 
 ## Connection and authentication
 
@@ -247,8 +247,226 @@ Map dotted detail fields where possible and always show a form-level fallback; s
 
 Migrations `0027_strong_randall_flagg.sql` and `0028_careless_kinsey_walden.sql` were applied to the configured development Neon database during backend implementation. Verify/apply these migrations separately for any other deployment target. Repository commit/push does not deploy a Worker or migrate another database.
 
-No admin UI, actual XLSX exporter, current/retired-version API, applicant correction workflow, or dedicated staff TDP metadata workflow was added. HEI/UII, award number, external application ID, batch, and semester should not become invented applicant answers merely because the sample masterlist has those columns. Their operational editing/export workflow remains future work.
+No admin UI, actual XLSX exporter, current/retired-version API, applicant correction workflow, or individual scholar metadata workflow was added. HEI/UII, award number, external application ID, batch, and semester should not become invented applicant answers merely because a sample masterlist has those columns. Batch and semester editing for the billing/payroll masterlist is supported by the separate Scholarship Tracking module below. Individual scholar metadata editing and XLSX export remain future work.
 
 The TES sample mentions year levels 5/6, but current input and approval/graduation support remains 1–4. Do not offer unsupported levels until the backend contract is extended. The memo remains the authority for staff publication decisions; starter definitions are editable starting points, and fixed shared TES requirements still apply even if a dynamic field is removed.
 
 Implementation references: `src/lib/application-forms.ts`; `src/modules/application_forms`; `src/modules/applications`; `src/services/applications.service.ts`; `src/services/eligibility_suggestions.service.ts`; `src/modules/program_offerings/eligibility_suggestions.schema.ts`; `src/lib/application-priority-values.ts`; `docs/application-forms.md`.
+
+## Scholarship Tracking: billing and payroll masterlist
+
+Implement the dedicated frontend page at `/admin/scholarship/tracking`. This module tracks an offering's operational batches; it does not represent student applications or individual payout transactions. TES and TDP tabs use the same API with a grant filter. Creating or updating tracking records never releases an individual student's payout, updates a student's liquidation, changes approvals, or changes application eligibility.
+
+The source workbook is `data/Billing and Payroll Masterlist.xlsx`. Its TES and TDP worksheets share the following 16 columns. They contain fractional batch labels such as `13.1` and `25.3`, semesters `1`/`2`, nullable New/Continuing types, booleans, and calendar dates. Some TES rows have unchecked Payroll with a populated Date Payrolled, and dates do not consistently follow billing/payroll order. These inconsistent source rows require review before a future import; this feature does not import the workbook or impose a chronology between its operational dates. The workbook's separate StuFAPS worksheet contains other grants and is outside this TES/TDP module.
+
+| Excel column | API field | Storage and input |
+| --- | --- | --- |
+| Scholar Grant | `scholarGrant` | Derived from the offering's scholarship program name; read-only |
+| Batch No | `batchNumber` | Required trimmed string, 1–100 characters; preserve `13.1`, `25.3`, and other labels as text |
+| Type | `type` | `"New"`, `"Continuing"`, or `null`; omission on create means `null` |
+| Semester | `semester` | Required integer `1` or `2` |
+| Academic Year | `academicYear` | Derived from offering `schoolYear`; read-only, preserves its existing format |
+| Billing | `billingStatus` | Boolean, default `false` |
+| Date Billed | `dateBilled` | Calendar date `YYYY-MM-DD` or `null` |
+| Payroll | `payrollStatus` | Boolean, default `false` |
+| Date Payrolled | `datePayrolled` | Calendar date `YYYY-MM-DD` or `null` |
+| Stipend Release | `stipendReleaseStatus` | Boolean, default `false` |
+| Date Released | `dateReleased` | Calendar date `YYYY-MM-DD` or `null` |
+| Administrative Cost | `administrativeCost` | Nullable nonnegative decimal string, up to 10 integer digits and 2 decimal places; database `numeric(12,2)` |
+| PR Date | `prDate` | Calendar date `YYYY-MM-DD` or `null`; independent of `prArrived` |
+| PR Arrived | `prArrived` | Boolean, default `false` |
+| Liquidation | `liquidationStatus` | Boolean, default `false` |
+| Date Liquidated | `dateLiquidated` | Calendar date `YYYY-MM-DD` or `null` |
+
+Every record additionally has UUID `id` and `offeringId`, read-only `scholarshipProgramId`, `isArchived`, `createdAt`, `updatedAt`, `createdBy`, and `updatedBy`. Audit user IDs come from the authenticated session, and timestamps are server-generated timestamp strings. The offering and scholarship program are reused rather than duplicated in the tracking table. Grant and academic year values reflect the current associated program/offering on reads.
+
+The dedicated `scholarship_tracking` table references `program_offerings`; one offering can have many batch records. Offering closure or archiving does not remove or hide its tracking history. Tracking has its own archive flag, independent of the offering's flags. The offering and audit-user foreign keys restrict physical deletion while referenced.
+
+The database enforces one record per offering, case-insensitive batch label, semester, and type. `null` type has a single identity for duplicate prevention. Archived records continue to reserve this combination; archiving does not permit a duplicate replacement record.
+
+### Tracking endpoints and permissions
+
+All paths below are relative to `/api/v1`. Use the same session cookies and CORS flow described above. The backend enforces these permissions independently of frontend page visibility.
+
+| Endpoint | Personnel | Admin | Success |
+| --- | --- | --- | --- |
+| `GET /scholarship-tracking` | Allowed | Allowed | 200 `{ data: TrackingRecord[], meta }` |
+| `GET /scholarship-tracking/summary` | Allowed | Allowed | 200 raw summary object |
+| `GET /scholarship-tracking/{id}` | Allowed | Allowed | 200 raw tracking record, including archived records |
+| `POST /scholarship-tracking` | Allowed | Allowed | 201 raw created tracking record |
+| `PATCH /scholarship-tracking/{id}` | Allowed | Allowed | 200 raw updated tracking record |
+| `DELETE /scholarship-tracking/{id}` | Forbidden | Allowed | 204, no body; archives rather than physically deletes |
+
+Students have no access to any tracking endpoint (403); requests without a valid session return 401. There is no restore or hard-delete endpoint. Archived tracking records are read-only; repeating DELETE for an already archived record succeeds with 204. Offering closure and offering archiving do not prevent tracking reads, creation, or updates on an otherwise editable tracking record.
+
+### Tracking filters, search, sorting, and summaries
+
+The collection endpoint accepts the parameters below. Filters combine with AND. The summary endpoint accepts the same filters, excluding pagination and sorting; its counts cover all matching records rather than the current page.
+
+| Parameter | Accepted values and behavior |
+| --- | --- |
+| `page` | Integer >= 1; default `1` |
+| `perPage` | Integer 1–100; default `20` |
+| `scholarGrant` | `TES` or `TDP`; matches program names case-insensitively after trimming the stored name |
+| `scholarshipProgramId` | Program UUID |
+| `offeringId` | Offering UUID |
+| `batchNumber` | Trimmed string, 1–100 characters; exact case-insensitive match |
+| `academicYear` | Trimmed string, 1–100 characters; exact offering `schoolYear` match, so use the value returned by the offering API |
+| `semester` | `1` or `2` |
+| `type` | `New`, `Continuing`, or literal `null` for records with no type; omit for all types |
+| `billingStatus` | Literal `true` or `false` |
+| `payrollStatus` | Literal `true` or `false` |
+| `stipendReleaseStatus` | Literal `true` or `false` |
+| `liquidationStatus` | Literal `true` or `false` |
+| `prArrived` | Literal `true` or `false` |
+| `isArchived` | Literal `true` for archived tracking records or `false` for unarchived tracking records; default `false`. Omission does not include both groups |
+| `search` | Trimmed string up to 200 characters; case-insensitive match across batch, type, academic year, and scholarship program name |
+| `sort` | `createdAt` (default), `updatedAt`, `batchNumber`, `semester`, `academicYear`, `dateBilled`, `datePayrolled`, `dateReleased`, `dateLiquidated`, or `administrativeCost` |
+| `order` | `asc` or `desc`; default `desc` |
+
+Batch sorting is textual, preserving batch labels rather than treating them as decimal numbers. Sorting uses the record UUID as a tie-breaker. Boolean query strings must be exactly `true`/`false`; do not send `0`, `1`, or checkbox labels. Body statuses are JSON booleans.
+
+Examples:
+
+```http
+GET /api/v1/scholarship-tracking?scholarGrant=TES&semester=2&billingStatus=false&page=1&perPage=20&sort=batchNumber&order=asc
+GET /api/v1/scholarship-tracking?offeringId=19de75d1-9028-47e1-8be9-46ba976868e1&type=null
+GET /api/v1/scholarship-tracking?scholarGrant=TDP&isArchived=true
+GET /api/v1/scholarship-tracking/summary?scholarGrant=TES&semester=2
+```
+
+The list uses the existing offset envelope. Its `meta` contains `total`, `page`, `perPage`, `totalPages`, `hasNext`, and `hasPrev`. An empty result is `data: []` with `total: 0` and `totalPages: 0`; there is no tracking cursor endpoint.
+
+A representative summary response is:
+
+```json
+{
+  "total": 12,
+  "billed": 8,
+  "payrolled": 6,
+  "released": 4,
+  "liquidated": 2,
+  "prArrived": 3,
+  "administrativeCost": "12500.00"
+}
+```
+
+Each summary status count is independent. `administrativeCost` sums non-null costs for matching records and returns a decimal string, including `"0.00"` when none are present. Do not use batch counts or costs as individual scholar payout analytics.
+
+### Tracking create, update, and response examples
+
+Create with `offeringId`, `batchNumber`, and `semester`; all other operational fields are optional. Omitted statuses default to `false`; omitted dates, cost, and type default to `null`. The offering must exist and be associated with a program whose trimmed name is TES or TDP, ignoring case. Offerings with no associated program or a different program are rejected.
+
+```http
+POST /api/v1/scholarship-tracking
+Content-Type: application/json
+```
+
+```json
+{
+  "offeringId": "19de75d1-9028-47e1-8be9-46ba976868e1",
+  "batchNumber": "25.3",
+  "type": "New",
+  "semester": 1,
+  "billingStatus": true,
+  "dateBilled": "2026-10-12",
+  "administrativeCost": "1250.00",
+  "prDate": "2026-10-15",
+  "prArrived": false
+}
+```
+
+A representative 201 response (the raw record, without a `data` wrapper) is:
+
+```json
+{
+  "id": "e5d41c20-4962-4663-94ca-e25369cc7e8c",
+  "offeringId": "19de75d1-9028-47e1-8be9-46ba976868e1",
+  "scholarshipProgramId": "07e0c5b8-e22d-4fbb-a2b2-a604dca2a997",
+  "scholarGrant": "TDP",
+  "academicYear": "2025 - 2026",
+  "batchNumber": "25.3",
+  "type": "New",
+  "semester": 1,
+  "billingStatus": true,
+  "dateBilled": "2026-10-12",
+  "payrollStatus": false,
+  "datePayrolled": null,
+  "stipendReleaseStatus": false,
+  "dateReleased": null,
+  "administrativeCost": "1250.00",
+  "prDate": "2026-10-15",
+  "prArrived": false,
+  "liquidationStatus": false,
+  "dateLiquidated": null,
+  "isArchived": false,
+  "createdAt": "2026-12-02T14:00:00.000Z",
+  "updatedAt": "2026-12-02T14:00:00.000Z",
+  "createdBy": "staff-user-id",
+  "updatedBy": "staff-user-id"
+}
+```
+
+`scholarshipProgramId` and `scholarGrant` can be `null` on historical reads if the existing offering/program association later changes. Preserve nulls in frontend types and do not invent a TES/TDP classification for such a record.
+
+PATCH accepts a nonempty subset of the operational fields in the workbook mapping. It cannot change `offeringId`, derived fields, audit fields, or `isArchived`. Unknown body fields are rejected rather than silently ignored. Omitted PATCH fields retain their stored values; explicit `null` clears a nullable field.
+
+Every completed Billing, Payroll, Stipend Release, or Liquidation status requires its corresponding date. An incomplete status requires a null date. PATCH validates the merged saved record, so update the checkbox and date together when changing completion state:
+
+```http
+PATCH /api/v1/scholarship-tracking/e5d41c20-4962-4663-94ca-e25369cc7e8c
+Content-Type: application/json
+```
+
+```json
+{
+  "payrollStatus": true,
+  "datePayrolled": "2026-11-05"
+}
+```
+
+To undo that completion, send `{ "payrollStatus": false, "datePayrolled": null }`. Dates are real calendar dates without times or timezone offsets; do not convert date inputs through UTC timestamp serialization. `prDate` is independent of `prArrived` and may be populated while PR has not arrived. There is no requirement that Billing precede Payroll, release, or liquidation.
+
+### Tracking validation and errors
+
+Tracking uses the central `{ error: { code, message, details } }` error envelope. In addition to authentication/authorization failures:
+
+| Status | Tracking cases |
+| --- | --- |
+| 400 | Malformed JSON |
+| 404 | Unknown tracking record or unknown offering on create |
+| 409 | Duplicate offering/batch/semester/type combination, including archived records; editing an archived record; a concurrent archive makes a record uneditable; referenced offering/staff account disappears during persistence |
+| 422 | Invalid UUID, query, date, boolean, semester, type, cost, empty PATCH, unknown body fields, unsupported offering program, or inconsistent status/date pair |
+
+For example, completing Payroll without a Date Payrolled returns:
+
+```json
+{
+  "error": {
+    "code": "VALIDATION_ERROR",
+    "message": "Request validation failed",
+    "details": [
+      {
+        "field": "datePayrolled",
+        "message": "datePayrolled is required when payrollStatus is true"
+      }
+    ]
+  }
+}
+```
+
+Show server validation messages beside their fields and a form-level fallback for root errors. On 409, refresh the relevant list/detail before deciding whether another write is appropriate. Disable edits for archived tracking records, allow staff to browse archived records, and show archive controls only to admins.
+
+### Tracking deployment and implementation references
+
+Scholarship Tracking was deployed to staging on December 2, 2026:
+
+- Origin: `https://cpsu-scholarship-api-staging.tagpuno619.workers.dev`.
+- Migration: `0029_famous_black_knight.sql`, applied with `bun run db:migrate:staging`; its SHA-256 matches the latest staging migration ledger entry.
+- Worker version: `37090049-4e7c-406c-b577-33b941c855ba`, deployed with `bun run deploy:staging`.
+- Validation: `bun run typecheck`, all 27 automated tests, Worker deployment dry run, 11 PostgreSQL constraint checks, and 11 API/database integration checks passed. Database checks used transactions and rolled back all fixtures; individual payout counts remained unchanged.
+- Live verification: `/openapi.json` returned 200 and exposes the collection, `/summary`, and `/{id}` contracts. Unauthenticated collection and summary requests returned 401 with the standard error envelope. Authenticated role and write flows were verified in the local route harness against PostgreSQL; a live staff-session flow remains a frontend integration check.
+
+The staging tracking table was empty after deployment verification. The workbook supplied schema examples only; no workbook import was performed. Use `/docs` or `/openapi.json` on the staging origin for integration. Other deployment targets require their own migration and Worker deployment.
+
+Implementation references: `src/db/schema/scholarship_tracking.ts`; `src/repositories/scholarship_tracking.repo.ts`; `src/services/scholarship_tracking.service.ts`; `src/modules/scholarship_tracking`; `src/index.ts`.
