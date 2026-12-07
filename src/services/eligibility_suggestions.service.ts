@@ -14,7 +14,7 @@ import {
 } from '@/utils/application-helpers';
 
 const criteriaSnapshot: EligibilityCriteriaSnapshot = {
-	minimumPriorityCount: 1,
+	minimumPriorityCount: 0,
 	priorityProofs: ['fourPs', 'ip', 'pwd'],
 	rankingOrder: [
 		'priorityCount desc',
@@ -60,55 +60,29 @@ export const createEligibilitySuggestionsService = (
 
 		const pendingApplications =
 			await applicationsRepo.findPendingByOfferingId(offeringId);
-		const rankedApplications = pendingApplications
-			.map(toEligibleApplication)
-			.filter((application): application is EligibleApplication => application !== null)
-			.sort(compareEligibleApplications);
+		return saveRecommendations(eligibilitySuggestionsRepo, offeringId, generatedByUser, pendingApplications);
+	},
 
-		const generatedAt = new Date().toISOString();
-		const suggestionPayloads = rankedApplications.map((application, index) => ({
-			applicationId: application.application.id,
-			rank: index + 1,
-			gwa: null,
-			annualFamilyIncome: null,
-			priorityProofs: application.priorityProofs,
-		}));
+	async regenerate(offeringId: string, runId: string, generatedByUser: GeneratedByUser) {
+		const offering = await programOfferingsRepo.findById(offeringId);
+		if (!offering) throw Errors.notFound('Program Offering not found');
+		if (offering.isActive) {
+			throw Errors.conflict('Eligibility suggestions can only be generated for inactive offerings');
+		}
+		const existingRun = await eligibilitySuggestionsRepo.findRunDetail(offeringId, runId);
+		if (!existingRun) throw Errors.notFound('Eligibility suggestion run not found');
+		if (existingRun.criteriaSnapshot.minimumPriorityCount !== 1) {
+			throw Errors.conflict('Only recommendation runs affected by minimumPriorityCount: 1 can be regenerated');
+		}
 
-		const { run, updatedApplications } = await eligibilitySuggestionsRepo
-			.createRunWithSuggestionsAndMarkApplications(
-				{
-					offeringId,
-					generatedBy: generatedByUser.id,
-					generatedAt,
-					criteriaSnapshot,
-					suggestedCount: rankedApplications.length,
-				},
-				suggestionPayloads,
-				rankedApplications.map(({ application }) => application.id),
-				generatedAt,
-			)
-			.catch((error) => {
-				throw toCreateRunError(error);
-			});
-		const orderedApplications = orderApplicationsByIds(
-			updatedApplications,
-			rankedApplications.map(({ application }) => application.id),
-		);
+		const pendingApplications = await applicationsRepo.findPendingByOfferingId(offeringId);
+		const previousApplications = existingRun.suggestions
+			.map((suggestion) => suggestion.application)
+			.filter((application) => application.status === 'under_review');
+		const candidates = [...new Map([...pendingApplications, ...previousApplications]
+			.map((application) => [application.id, application])).values()];
 
-		return {
-			run: toRunResponse(run),
-			generatedByUser,
-			suggestions: rankedApplications.map((application, index) => ({
-				rank: index + 1,
-				application: toApplicationResponse(
-					orderedApplications[index] ?? application.application,
-				),
-				gwa: null,
-				annualFamilyIncome: null,
-				priorityCount: application.priorityProofs.length,
-				priorityProofs: application.priorityProofs,
-			})),
-		};
+		return saveRecommendations(eligibilitySuggestionsRepo, offeringId, generatedByUser, candidates, existingRun);
 	},
 
 	async listRuns(offeringId: string) {
@@ -141,11 +115,65 @@ export const createEligibilitySuggestionsService = (
 	},
 });
 
+const saveRecommendations = async (
+	repo: EligibilitySuggestionsRepo,
+	offeringId: string,
+	generatedByUser: GeneratedByUser,
+	candidates: ApplicationRecord[],
+	replaceRun?: { id: string; updatedAt: string },
+) => {
+	const rankedApplications = candidates.map(toEligibleApplication).sort(compareEligibleApplications);
+	const generatedAt = new Date().toISOString();
+	const suggestions = rankedApplications.map(({ application, priorityProofs }, index) => ({
+		applicationId: application.id,
+		rank: index + 1,
+		gwa: null,
+		annualFamilyIncome: null,
+		priorityProofs,
+	}));
+	const result = await repo.createRunWithSuggestionsAndMarkApplications(
+		{
+			offeringId,
+			generatedBy: generatedByUser.id,
+			generatedAt,
+			criteriaSnapshot,
+			suggestedCount: suggestions.length,
+		},
+		suggestions,
+		rankedApplications.map(({ application }) => application.id),
+		generatedAt,
+		candidates,
+		replaceRun,
+	).catch((error) => { throw toCreateRunError(error); });
+	if (result.type === 'offering_missing') throw Errors.notFound('Program Offering not found');
+	if (result.type === 'offering_active') {
+		throw Errors.conflict('Eligibility suggestions can only be generated for inactive offerings');
+	}
+	if (result.type === 'changed') {
+		throw Errors.conflict('Recommendation run or applications changed. Refresh before trying again.');
+	}
+	const orderedApplications = orderApplicationsByIds(
+		result.updatedApplications,
+		rankedApplications.map(({ application }) => application.id),
+	);
+	return {
+		run: toRunResponse(result.run),
+		generatedByUser,
+		suggestions: rankedApplications.map(({ priorityProofs }, index) => ({
+			rank: index + 1,
+			application: toApplicationResponse(orderedApplications[index]),
+			gwa: null,
+			annualFamilyIncome: null,
+			priorityCount: priorityProofs.length,
+			priorityProofs,
+		})),
+	};
+};
+
 const toEligibleApplication = (
 	application: ApplicationRecord,
-): EligibleApplication | null => {
+): EligibleApplication => {
 	const priorityProofs = getPriorityProofs(application);
-	if (priorityProofs.length === 0) return null;
 
 	return {
 		application,

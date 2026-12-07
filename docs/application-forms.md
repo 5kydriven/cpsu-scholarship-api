@@ -70,8 +70,8 @@ approval validates the complete batch budget before changing any applications.
 ## Eligibility recommendations
 
 Personnel can generate recommendations once per inactive offering. Only pending
-applications for that offering are considered. An applicant must have at least
-one of the following categories:
+applications for that offering are considered, including applicants with zero
+priority points. The snapshot uses `minimumPriorityCount: 0`. Points come from:
 
 - 4Ps: a populated `answers.fourPsId`.
 - IP: a populated `answers.indigenousPeopleGroup` or `answers.ipId`.
@@ -85,8 +85,17 @@ The optional PWD/IP ID questions supplement the supplied sample columns for
 this eligibility policy; they do not add official workbook export columns.
 
 Applicants with all three categories rank before those with two, followed by
-those with one. Equal counts use earlier submission time, then application ID
+those with one, then those with zero. All applicants receive continuous ranks
+from 1 through the pending applicant count. Equal counts use earlier submission time, then application ID
 for a deterministic tie-break. GWA and income do not filter or break ties.
+
+Staff can explicitly recover affected minimum-1 runs using
+`POST /api/v1/program-offerings/{id}/eligibility-suggestions/runs/{runId}/regenerate`.
+Recovery replaces the saved ranking in place, including current pending applicants
+and previously recommended applicants still under review. Finalized applicants
+are excluded and their records are untouched. Generation and recovery only move
+pending applicants to `under_review`; approval remains manual with existing budget
+validation. See `frontend-handoff.md` for recovery conflicts and refresh behavior.
 
 New recommendation responses include `priorityCount` and canonical categories
 (`fourPs`, `ip`, `pwd`) in `priorityProofs`. GWA and income are `null` on new

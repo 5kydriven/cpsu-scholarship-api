@@ -26,6 +26,7 @@ All paths in this table are relative to `/api/v1`. “Raw” means the JSON obje
 | `POST /applications/{id}/accept` | Staff only | 200 raw approved application | 401, 403, 404, 409 final/budget/conflict, 422 unsupported approval input |
 | `POST /applications/accept` | Staff only; body `{ ids: string[] }` | 200 `{ data: Application[] }` | 401, 403, 404, 409 final/budget/conflict, 422 body |
 | `POST /program-offerings/{id}/eligibility-suggestions/generate` | Changed ranking; staff only; no body required | 200 `{ run, generatedByUser, suggestions }` | 401, 403, 404, 409 active offering/already generated |
+| `POST /program-offerings/{id}/eligibility-suggestions/runs/{runId}/regenerate` | Staff only; no body; recovery of minimumPriorityCount: 1 runs | 200 `{ run, generatedByUser, suggestions }` | 401, 403, 404, 409 active offering/ineligible run/concurrent change |
 | `GET /program-offerings/{id}/eligibility-suggestions/runs` | Staff only | 200 `{ data: [{ run, generatedByUser }] }` | 401, 403, 404 |
 | `GET /program-offerings/{id}/eligibility-suggestions/runs/{runId}` | Staff only | 200 `{ run, generatedByUser, suggestions }` | 401, 403, 404 |
 | `/parents` and `/addresses` standalone CRUD | Changed: every operation is staff only | Existing single-object/list/delete envelopes | 401, 403; versioned writes 409; reparent updates 422 |
@@ -180,7 +181,7 @@ Successful creation updates the submitted student's stored name/course profile a
 
 ## Eligibility and approval screens
 
-Generate only after an offering becomes inactive. There is one saved run per offering, and only pending applications are considered. Successful generation marks the selected applications `under_review`; applications with no qualifying category are omitted. An empty run can still be saved, so ask for staff confirmation before generation and handle a second request's 409 by fetching the existing run.
+Generate only after an offering becomes inactive. There is one saved run per offering, and only pending applications are considered. Successful generation includes every pending applicant, including those with zero priority points, and marks them `under_review`. For 50 pending applicants, return all 50 suggestions with ranks 1 through 50; zero-point applicants appear at the bottom. Do not filter zero-point applicants in the UI. An empty run can still be saved, so ask for staff confirmation before generation and handle a second request's 409 by fetching the existing run.
 
 Categories are based on meaningful **string answers**:
 
@@ -192,7 +193,7 @@ Categories are based on meaningful **string answers**:
 
 Blank, `NO`, `N/A`, `NONE`, `NOT APPLICABLE`, `0`, `FALSE`, and `-` do not count; matching ignores case and whitespace/separator variations. Boolean answers do not count. Disability descriptions alone and uploaded document/photo URLs do not count. Missing answers on legacy rows do not qualify through old uploads.
 
-At least one category is required. Rank by category count descending (`3 > 2 > 1`), then application creation time ascending, then application ID ascending. GWA, annual household income, and parent availability no longer gate or rank new suggestions. Display `priorityCount` and category badges instead of the old GWA/income score.
+No minimum category count is required. Rank by category count descending (`3 > 2 > 1 > 0`), then application creation time ascending, then application ID ascending. Missing category answers on legacy rows produce zero points and do not exclude the applicant. GWA, annual household income, and parent availability no longer gate or rank new suggestions. Display `priorityCount` and category badges instead of the old GWA/income score.
 
 The suggestion-item fields below are a **partial display fragment**, not a complete endpoint response or complete suggestion item (the required nested application is deliberately not shown):
 
@@ -208,7 +209,13 @@ The suggestion-item fields below are a **partial display fragment**, not a compl
 
 Generate/detail envelopes are `{ run, generatedByUser, suggestions }`; each actual suggestion also includes `application`. Run list is `{ data: [{ run, generatedByUser }] }`. `generatedByUser` may be null on saved reads. A run has `id`, `offeringId`, `generatedBy`, `generatedAt`, `criteriaSnapshot`, and `suggestedCount`.
 
-New criteria snapshots contain `minimumPriorityCount: 1`, `priorityProofs: ["fourPs", "ip", "pwd"]`, and `rankingOrder: ["priorityCount desc", "createdAt asc", "id asc"]`. New suggestion `gwa` and `annualFamilyIncome` values are null. Historical saved numeric values and old criteria remain intact; tolerate optional historical `maxGwa`/`maxAnnualFamilyIncomeExclusive` and old proof names such as `pwdUrl`. Do not relabel old runs as generated under the new criteria or interpret null as zero.
+New criteria snapshots contain `minimumPriorityCount: 0`, `priorityProofs: ["fourPs", "ip", "pwd"]`, and `rankingOrder: ["priorityCount desc", "createdAt asc", "id asc"]`. New suggestion `gwa` and `annualFamilyIncome` values are null. Historical saved numeric values and old criteria remain intact unless staff explicitly recover an affected run through the endpoint below; tolerate optional historical `maxGwa`/`maxAnnualFamilyIncomeExclusive` and old proof names such as `pwdUrl`. Do not relabel old runs as generated under the new criteria or interpret null as zero.
+
+To recover an existing run affected by zero-point filtering, staff can call `POST /api/v1/program-offerings/{id}/eligibility-suggestions/runs/{runId}/regenerate` without a body. Offer this action only for saved runs with `criteriaSnapshot.minimumPriorityCount === 1` and an inactive offering. Ask for confirmation because recovery **replaces the saved ranking in place**: the run ID and creation time stay the same, but generator, generation time, criteria, count, and suggestion rows are refreshed. The previous ranking is not retained as a separate history entry. Older GWA/income runs without minimumPriorityCount: 1 are not eligible for this endpoint.
+
+Recovery ranks all current pending applicants plus applicants from that saved run still `under_review`, deduplicated by application ID. Approved/rejected applicants are excluded from the rebuilt ranking; their application records, approval metadata, payouts, and budget reservations are not modified. Existing `under_review` records are not rewritten; pending records move to `under_review`. An old run containing 12 under-review applicants plus 38 excluded pending applicants becomes 50 suggestions, provided none have been finalized. If some have been finalized, the count reflects the remaining candidates. An empty recovered ranking is allowed.
+
+Recovery is atomic and guarded against concurrent run/application changes. An active offering, an already recovered run, or a concurrent change returns 409 without partial writes. On 409 or an ambiguous network failure, fetch the saved run and refresh applications before deciding whether to retry. Refresh both the ranking and applicant list after success. Normal generation still returns 409 if a saved run exists.
 
 Approval is separate from suggestion generation. Single approval returns the raw approved application; batch approval posts `{ "ids": ["<application UUID>"] }` and returns `{ data: applications }`. Pending and under-review applications can be reviewed; finalized applications conflict. New approvals use a meaningful PWD ID answer for the PWD supplement, not an uploaded proof. Batch budget checks include the supplement and reserve the batch atomically; if the whole batch cannot fit, show 409 and refresh rather than claiming partial success. Existing historical payouts are not rewritten by this change.
 
@@ -238,7 +245,7 @@ Map dotted detail fields where possible and always show a form-level fallback; s
 4. [ ] Build shared applicant inputs plus a renderer for all three dynamic types. Verify required `false`, string IDs/ZIPs, unknown-key cleanup, select options, and inline/root server errors.
 5. [ ] Implement TES mother/maiden-name/middle-name/permanent-barangay checks and TDP's empty-parent/no-barangay path. Submit complete nested JSON once and show the returned raw application as confirmation.
 6. [ ] Implement staff publication from starter/clone definitions, memo references, numeric version suggestions, and 409 refresh. Clearly show immediate immutable publication; avoid UI controls implying draft/edit/delete support.
-7. [ ] Update eligibility screens for inactive offerings, existing/empty runs, category counts, saved history, and null-safe metrics. Verify 3-category/2-category/1-category ordering, IP de-duplication, placeholders, and rejection of file-only evidence.
+7. [ ] Update eligibility screens for inactive offerings, existing/empty runs, category counts, saved history, and null-safe metrics. Verify 3/2/1/0 category ordering, all 50 pending applicants returned with ranks 1-50, date/ID ties, IP de-duplication, placeholders, zero-point legacy rows, and rejection of file-only evidence. Recover an affected run and confirm finalized applications remain untouched and repeated recovery returns 409.
 8. [ ] Update approval/batch budget conflict handling and category-based PWD supplement display. Remove applicant-facing use of standalone child mutation endpoints.
 9. [ ] Verify students cannot submit another profile or use staff lists/details/child CRUD. Verify staff cannot mutate versioned parents/addresses or reparent legacy records. Verify stale closed-offering submissions return 409.
 10. [ ] Verify target database migrations and deployed Worker version before frontend release; run the complete TES and TDP flows against the intended development environment.

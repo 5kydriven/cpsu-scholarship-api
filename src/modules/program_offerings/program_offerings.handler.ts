@@ -17,6 +17,7 @@ import {
 	updateProgramOfferingRoute,
 	deleteProgramOfferingRoute,
 	generateEligibilitySuggestionsRoute,
+	regenerateEligibilitySuggestionsRoute,
 	getEligibilitySuggestionRunRoute,
 	listEligibilitySuggestionRunsRoute,
 } from './program_offerings.route';
@@ -144,6 +145,17 @@ export const generateEligibilitySuggestions: RouteHandler<
 	const service = getEligibilitySuggestionsService(c);
 	const result = await service.generate(id, user);
 
+	return c.json(result, 200);
+};
+
+export const regenerateEligibilitySuggestions: RouteHandler<
+	typeof regenerateEligibilitySuggestionsRoute,
+	AppEnv
+> = async (c) => {
+	const { id, runId } = c.req.valid('param');
+	const user = c.get('user');
+	if (!user) throw new HTTPException(401, { message: 'Unauthorized' });
+	const result = await getEligibilitySuggestionsService(c).regenerate(id, runId, user);
 	return c.json(result, 200);
 };
 
