@@ -37,6 +37,7 @@ import {
 	updateProgramOffering,
 	deleteProgramOffering,
 	generateEligibilitySuggestions,
+	regenerateEligibilitySuggestions,
 	getEligibilitySuggestionRun,
 	listEligibilitySuggestionRuns,
 } from './program_offerings.handler';
@@ -130,7 +131,24 @@ export const generateEligibilitySuggestionsRoute = createRoute({
 	tags: ['Program Offerings'],
 	summary:
 		'Generate eligibility suggestions for an inactive offering (admin/personnel only)',
+	description: 'Ranks every pending TES/TDP applicant, including zero-priority applicants, by priority count descending, creation date ascending, then application ID ascending. Categories are 4Ps, IP, and PWD. Ranks are continuous from 1. Returns all ranked applicants and moves them to under_review; approval and approval budget validation remain separate. One saved run per offering; use the recovery endpoint for runs affected by minimumPriorityCount: 1.',
 	request: { params: ProgramOfferingParamsSchema },
+	responses: {
+		200: jsonOk(EligibilitySuggestionRunDetailResponseSchema),
+		401: unauthorized,
+		403: forbidden,
+		404: notFound,
+		409: conflict,
+	},
+});
+
+export const regenerateEligibilitySuggestionsRoute = createRoute({
+	method: 'post',
+	path: '/{id}/eligibility-suggestions/runs/{runId}/regenerate',
+	tags: ['Program Offerings'],
+	summary: 'Recover a recommendation run affected by zero-priority filtering (admin/personnel only)',
+	description: 'Requires an inactive offering and an existing run with minimumPriorityCount: 1. Atomically replaces that run in place, retaining its ID and refreshing generator, timestamp, criteria and suggestions. Ranks all current pending applicants plus previously recommended applicants still under_review. Finalized applications are excluded and never modified. Only pending applicants move to under_review. Returns the full ranking; approval and budget reservations remain separate. Returns 409 for an already recovered run or concurrent application/run changes; refresh state before retrying.',
+	request: { params: EligibilitySuggestionRunParamsSchema },
 	responses: {
 		200: jsonOk(EligibilitySuggestionRunDetailResponseSchema),
 		401: unauthorized,
@@ -182,6 +200,10 @@ programOfferingsRoute.use('/*', requireAuth, requireRole('personnel'));
 programOfferingsRoute.openapi(
 	generateEligibilitySuggestionsRoute,
 	generateEligibilitySuggestions,
+);
+programOfferingsRoute.openapi(
+	regenerateEligibilitySuggestionsRoute,
+	regenerateEligibilitySuggestions,
 );
 programOfferingsRoute.openapi(
 	listEligibilitySuggestionRunsRoute,

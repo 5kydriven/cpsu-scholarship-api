@@ -3,6 +3,7 @@ import {
 	applications,
 	eligibilitySuggestionRuns,
 	eligibilitySuggestions,
+	programOfferings,
 	type NewEligibilitySuggestion,
 	type NewEligibilitySuggestionRun,
 } from '@/db/schema';
@@ -62,13 +63,48 @@ export const createEligibilitySuggestionsRepo = (db: Db) => ({
 		suggestionsData: Omit<NewEligibilitySuggestion, 'runId'>[],
 		applicationIds: string[],
 		reviewedAt: string,
+		expectedApplications: { id: string; status: string; updatedAt: string }[],
+		replaceRun?: { id: string; updatedAt: string },
 	) =>
 		db.transaction(async (tx) => {
-			const run = await tx
-				.insert(eligibilitySuggestionRuns)
-				.values(runData)
-				.returning()
-				.then((r) => r[0]);
+			// Match approval's lock order so recovery cannot overwrite a final decision.
+			const [offering] = await tx.select().from(programOfferings)
+				.where(eq(programOfferings.id, runData.offeringId)).for('update');
+			if (!offering) return { type: 'offering_missing' as const };
+			if (offering.isActive) return { type: 'offering_active' as const };
+
+			if (replaceRun) {
+				const [existingRun] = await tx.select().from(eligibilitySuggestionRuns)
+					.where(and(eq(eligibilitySuggestionRuns.id, replaceRun.id),
+						eq(eligibilitySuggestionRuns.offeringId, runData.offeringId))).for('update');
+				if (!existingRun || Date.parse(existingRun.updatedAt) !== Date.parse(replaceRun.updatedAt)) {
+					return { type: 'changed' as const };
+				}
+			}
+
+			if (applicationIds.length > 0) {
+				const lockedApplications = await tx.select().from(applications)
+					.where(inArray(applications.id, applicationIds))
+					.orderBy(asc(applications.id)).for('update');
+				const expectedById = new Map(expectedApplications.map((application) => [application.id, application]));
+				if (lockedApplications.length !== applicationIds.length || lockedApplications.some((application) => {
+					const expected = expectedById.get(application.id);
+					return !expected || application.offeringId !== runData.offeringId
+						|| !['pending', 'under_review'].includes(application.status)
+						|| application.status !== expected.status
+						|| Date.parse(application.updatedAt) !== Date.parse(expected.updatedAt);
+				})) return { type: 'changed' as const };
+			}
+
+			const run = replaceRun
+				? await tx.update(eligibilitySuggestionRuns)
+					.set({ ...runData, updatedAt: reviewedAt })
+					.where(eq(eligibilitySuggestionRuns.id, replaceRun.id)).returning().then((r) => r[0])
+				: await tx.insert(eligibilitySuggestionRuns).values(runData).returning().then((r) => r[0]);
+
+			if (replaceRun) {
+				await tx.delete(eligibilitySuggestions).where(eq(eligibilitySuggestions.runId, run.id));
+			}
 
 			if (suggestionsData.length > 0) {
 				await tx.insert(eligibilitySuggestions).values(
@@ -86,7 +122,7 @@ export const createEligibilitySuggestionsRepo = (db: Db) => ({
 						status: 'under_review',
 						updatedAt: reviewedAt,
 					})
-					.where(inArray(applications.id, applicationIds));
+					.where(and(inArray(applications.id, applicationIds), eq(applications.status, 'pending')));
 			}
 
 			const updatedApplications =
@@ -97,7 +133,7 @@ export const createEligibilitySuggestionsRepo = (db: Db) => ({
 							with: suggestionApplicationWithRelations,
 						});
 
-			return { run, updatedApplications };
+			return { type: 'saved' as const, run, updatedApplications };
 		}),
 });
 

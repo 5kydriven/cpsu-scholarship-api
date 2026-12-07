@@ -12,7 +12,7 @@ export const EligibilitySuggestionRunParamsSchema = UuidIdParamsSchema.extend({
 export const EligibilityCriteriaSnapshotSchema = z.object({
 	maxGwa: z.number().optional().openapi({ example: 2.5 }),
 	maxAnnualFamilyIncomeExclusive: z.number().optional().openapi({ example: 100000 }),
-	minimumPriorityCount: z.number().int().min(1).max(3).optional().openapi({ example: 1 }),
+	minimumPriorityCount: z.number().int().min(0).max(3).optional().openapi({ example: 0 }),
 	priorityProofs: z
 		.string()
 		.array()
